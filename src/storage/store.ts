@@ -1,0 +1,52 @@
+import type { SessionRecord, Settings, StatMap } from '../types'
+
+const KEY = 'typing-trainer:v1'
+const MAX_SESSIONS = 1000
+
+export interface StoredData {
+  version: 1
+  settings: Settings
+  sessions: SessionRecord[]
+  keyStats: StatMap
+  bigramStats: StatMap
+}
+
+export const defaultSettings: Settings = {
+  mode: 'words',
+  wordCount: 25,
+  duration: 60,
+  language: 'en',
+  complexity: 'easy',
+  caseMode: 'lower',
+  stopOnError: false,
+  allowBackspace: true,
+}
+
+export function emptyData(): StoredData {
+  return { version: 1, settings: defaultSettings, sessions: [], keyStats: {}, bigramStats: {} }
+}
+
+export function load(): StoredData {
+  try {
+    const raw = localStorage.getItem(KEY)
+    if (!raw) return emptyData()
+    const parsed = JSON.parse(raw) as Partial<StoredData>
+    if (parsed.version !== 1) return emptyData()
+    return {
+      ...emptyData(),
+      ...parsed,
+      settings: { ...defaultSettings, ...parsed.settings },
+    } as StoredData
+  } catch {
+    return emptyData()
+  }
+}
+
+export function save(data: StoredData): void {
+  const trimmed = { ...data, sessions: data.sessions.slice(-MAX_SESSIONS) }
+  localStorage.setItem(KEY, JSON.stringify(trimmed))
+}
+
+export function clear(): void {
+  localStorage.removeItem(KEY)
+}
