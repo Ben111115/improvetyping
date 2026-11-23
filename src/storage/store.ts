@@ -1,3 +1,4 @@
+import type { Counts } from '../engine/metrics'
 import type { SessionRecord, Settings, StatMap } from '../types'
 
 const KEY = 'typing-trainer:v1'
@@ -9,6 +10,9 @@ export interface StoredData {
   sessions: SessionRecord[]
   keyStats: StatMap
   bigramStats: StatMap
+  trigramStats: StatMap
+  transitionStats: StatMap
+  errorKinds: Counts
 }
 
 export const defaultSettings: Settings = {
@@ -23,7 +27,16 @@ export const defaultSettings: Settings = {
 }
 
 export function emptyData(): StoredData {
-  return { version: 1, settings: defaultSettings, sessions: [], keyStats: {}, bigramStats: {} }
+  return {
+    version: 1,
+    settings: defaultSettings,
+    sessions: [],
+    keyStats: {},
+    bigramStats: {},
+    trigramStats: {},
+    transitionStats: {},
+    errorKinds: {},
+  }
 }
 
 export function load(): StoredData {

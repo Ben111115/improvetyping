@@ -2,7 +2,15 @@ import { useEffect, useState } from 'react'
 import { Practice } from './components/Practice'
 import { SettingsPanel } from './components/SettingsPanel'
 import { Stats } from './components/Stats'
-import { bigramStatsFrom, keyStatsFrom, mergeStats } from './engine/metrics'
+import {
+  bigramStatsFrom,
+  errorKindsFrom,
+  keyStatsFrom,
+  mergeCounts,
+  mergeStats,
+  transitionStatsFrom,
+  trigramStatsFrom,
+} from './engine/metrics'
 import { clear, emptyData, load, save } from './storage/store'
 import type { Keystroke, SessionRecord } from './types'
 
@@ -22,6 +30,9 @@ export default function App() {
       sessions: [...d.sessions, record],
       keyStats: mergeStats(d.keyStats, keyStatsFrom(strokes)),
       bigramStats: mergeStats(d.bigramStats, bigramStatsFrom(strokes)),
+      trigramStats: mergeStats(d.trigramStats, trigramStatsFrom(strokes)),
+      transitionStats: mergeStats(d.transitionStats, transitionStatsFrom(strokes)),
+      errorKinds: mergeCounts(d.errorKinds, errorKindsFrom(strokes)),
     }))
   }
 
@@ -58,6 +69,7 @@ export default function App() {
               settings={data.settings}
               keyStats={data.keyStats}
               bigramStats={data.bigramStats}
+              trigramStats={data.trigramStats}
               best={best}
               onComplete={onComplete}
             />
@@ -67,6 +79,9 @@ export default function App() {
             sessions={data.sessions}
             keyStats={data.keyStats}
             bigramStats={data.bigramStats}
+            trigramStats={data.trigramStats}
+            transitionStats={data.transitionStats}
+            errorKinds={data.errorKinds}
             onReset={() => {
               clear()
               setData({ ...emptyData(), settings: data.settings })

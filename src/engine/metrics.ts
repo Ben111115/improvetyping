@@ -1,4 +1,5 @@
 import type { KeyStat, Keystroke, StatMap } from '../types'
+import { errorKind, transition } from './keyboard'
 
 // Pauses longer than this are treated as breaks, not typing speed.
 const MAX_LATENCY_MS = 2000
@@ -57,6 +58,51 @@ export function bigramStatsFrom(strokes: Keystroke[]): StatMap {
     record(map, normKey(k.prev + k.expected), k)
   }
   return map
+}
+
+export function trigramStatsFrom(strokes: Keystroke[]): StatMap {
+  const map: StatMap = {}
+  for (const k of strokes) {
+    if (k.prev === null || k.prev2 === null) continue
+    if (!isLetter(k.prev2) || !isLetter(k.prev) || !isLetter(k.expected)) continue
+    record(map, normKey(k.prev2 + k.prev + k.expected), k)
+  }
+  return map
+}
+
+// Stats per kind of finger movement into the key (same finger, neighbour, ...).
+export function transitionStatsFrom(strokes: Keystroke[]): StatMap {
+  const map: StatMap = {}
+  for (const k of strokes) {
+    if (k.prev === null) continue
+    const t = transition(k.prev, k.expected)
+    if (t) record(map, t, k)
+  }
+  return map
+}
+
+export type Counts = Record<string, number>
+
+export function errorKindsFrom(strokes: Keystroke[]): Counts {
+  const out: Counts = {}
+  let lastWasSwap = false
+  for (const k of strokes) {
+    if (k.correct) {
+      lastWasSwap = false
+      continue
+    }
+    const kind = errorKind(k.expected, k.typed, k.next, k.prev, lastWasSwap)
+    out[kind] = (out[kind] ?? 0) + 1
+    lastWasSwap = kind === 'swap'
+  }
+  return out
+}
+
+export function mergeCounts(old: Counts, add: Counts, decay = DECAY): Counts {
+  const out: Counts = {}
+  for (const [k, v] of Object.entries(old)) out[k] = v * decay
+  for (const [k, v] of Object.entries(add)) out[k] = (out[k] ?? 0) + v
+  return out
 }
 
 export function mergeStats(old: StatMap, add: StatMap, decay = DECAY): StatMap {
@@ -125,10 +171,12 @@ export function weakest(
   return items.slice(0, opts.limit)
 }
 
-// Keys and bigrams for a weak-key drill; empty until there is enough data.
-export function drillTargets(keyStats: StatMap, bigramStats: StatMap): string[] {
-  const keys = weakest(keyStats, { minAttempts: 8, limit: 4, filter: isLetter })
-  if (keys.length < 3) return []
-  const bigrams = weakest(bigramStats, { minAttempts: 4, limit: 3 })
-  return [...keys.map((k) => k.key), ...bigrams.map((b) => b.key)]
+// Targets for a drill, sequences first since errors usually come from the
+// transition between keys rather than a single key. Empty until there is enough data.
+export function drillTargets(keyStats: StatMap, bigramStats: StatMap, trigramStats: StatMap = {}): string[] {
+  const bigrams = weakest(bigramStats, { minAttempts: 4, limit: 4 })
+  const trigrams = weakest(trigramStats, { minAttempts: 3, limit: 2 })
+  if (bigrams.length + trigrams.length < 3) return []
+  const keys = weakest(keyStats, { minAttempts: 8, limit: 2, filter: isLetter })
+  return [...trigrams, ...bigrams, ...keys].map((w) => w.key)
 }

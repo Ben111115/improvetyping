@@ -1,18 +1,22 @@
-import { weakest, type WeakItem } from '../engine/metrics'
+import { weakest, type Counts, type WeakItem } from '../engine/metrics'
 import type { SessionRecord, StatMap } from '../types'
 import { KeyboardHeatmap } from './KeyboardHeatmap'
 import { ProgressChart } from './ProgressChart'
+import { SequenceInsights } from './SequenceInsights'
 
 interface Props {
   sessions: SessionRecord[]
   keyStats: StatMap
   bigramStats: StatMap
+  trigramStats: StatMap
+  transitionStats: StatMap
+  errorKinds: Counts
   onReset: () => void
 }
 
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0)
 
-function WeakTable({ title, items }: { title: string; items: WeakItem[] }) {
+function WeakTable({ title, column, items }: { title: string; column: string; items: WeakItem[] }) {
   return (
     <div className="weak-table">
       <h3>{title}</h3>
@@ -22,7 +26,7 @@ function WeakTable({ title, items }: { title: string; items: WeakItem[] }) {
         <table>
           <thead>
             <tr>
-              <th>Key</th>
+              <th>{column}</th>
               <th>Errors</th>
               <th>Avg ms</th>
             </tr>
@@ -44,7 +48,14 @@ function WeakTable({ title, items }: { title: string; items: WeakItem[] }) {
   )
 }
 
-export function Stats({ sessions, keyStats, bigramStats, onReset }: Props) {
+export function Stats({ sessions, keyStats, bigramStats, trigramStats, transitionStats, errorKinds, onReset }: Props) {
+  const sequences = [
+    ...weakest(trigramStats, { minAttempts: 3, limit: 5 }),
+    ...weakest(bigramStats, { minAttempts: 3, limit: 7 }),
+  ]
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 10)
+
   const recent = sessions.slice(-10)
   const chartData = sessions.slice(-100)
   const best = sessions.reduce((m, s) => Math.max(m, s.wpm), 0)
@@ -79,12 +90,14 @@ export function Stats({ sessions, keyStats, bigramStats, onReset }: Props) {
         <ProgressChart sessions={chartData} metric="accuracy" title="Accuracy" />
       </div>
 
-      <KeyboardHeatmap keyStats={keyStats} />
+      <SequenceInsights transitionStats={transitionStats} errorKinds={errorKinds} />
 
       <div className="weak-tables">
-        <WeakTable title="Weakest keys" items={weakest(keyStats, { minAttempts: 5, limit: 8 })} />
-        <WeakTable title="Weakest letter pairs" items={weakest(bigramStats, { minAttempts: 3, limit: 8 })} />
+        <WeakTable title="Tricky sequences" column="Sequence" items={sequences} />
+        <WeakTable title="Weakest single keys" column="Key" items={weakest(keyStats, { minAttempts: 5, limit: 8 })} />
       </div>
+
+      <KeyboardHeatmap keyStats={keyStats} />
 
       <button
         className="danger"
