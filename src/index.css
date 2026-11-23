@@ -457,7 +457,8 @@ main {
 .tile,
 .chart,
 .heatmap,
-.weak-table {
+.weak-table,
+.card {
   background: var(--surface-1);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
@@ -623,6 +624,64 @@ td {
   transition: transform 100ms ease-out;
 }
 
+/* ---------- Sequences ---------- */
+
+h4 {
+  margin: 1.5rem 0 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.insight {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 10px;
+  background: color-mix(in oklch, var(--heat-high) 12%, transparent);
+  font-size: 0.9375rem;
+}
+
+.tip {
+  margin: 0.75rem 0 0;
+  font-size: 0.875rem;
+  color: var(--text-2);
+}
+
+.example {
+  margin-left: 0.4rem;
+  font:
+    0.75rem ui-monospace,
+    'SF Mono',
+    Menlo,
+    monospace;
+  color: var(--text-muted);
+}
+
+.bar-col {
+  width: 30%;
+  padding-right: 1.5rem;
+}
+
+.bar {
+  display: block;
+  height: 0.5rem;
+  min-width: 2px;
+  border-radius: 4px;
+  background: var(--heat-high);
+}
+
+.chip {
+  font-size: 0.8125rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 6px;
+  background: var(--fill);
+  color: var(--text-2);
+}
+
+.chip b {
+  margin-left: 0.25rem;
+  color: var(--text);
+}
+
 /* ---------- Accessibility preferences ---------- */
 
 @media (prefers-reduced-motion: reduce) {
@@ -665,7 +724,8 @@ td {
   .tile,
   .chart,
   .heatmap,
-  .weak-table {
+  .weak-table,
+  .card {
     box-shadow: none;
     border: 1px solid var(--text-muted);
   }

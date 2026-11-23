@@ -20,8 +20,10 @@ export interface Keystroke {
   correct: boolean
   // ms since the previous keystroke; null for the first keystroke of a run
   latency: number | null
-  // expected char at the previous position, used for bigram stats
+  // expected chars around this position, used for sequence stats
   prev: string | null
+  prev2: string | null
+  next: string | null
 }
 
 export interface KeyStat {

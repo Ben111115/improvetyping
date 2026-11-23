@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { generateText } from '../engine/generator'
-import { accuracy, correctChars, drillTargets, keyStatsFrom, wpm } from '../engine/metrics'
+import { accuracy, correctChars, drillTargets, wpm } from '../engine/metrics'
 import {
   backspace,
   createSession,
@@ -18,6 +18,7 @@ interface Props {
   settings: Settings
   keyStats: StatMap
   bigramStats: StatMap
+  trigramStats: StatMap
   best: number
   onComplete: (record: SessionRecord, strokes: Keystroke[]) => void
 }
@@ -29,14 +30,14 @@ interface Run {
 
 interface Result {
   record: SessionRecord
-  runKeyStats: StatMap
+  strokes: Keystroke[]
   best: number
 }
 
 const TIMED_CHUNK = 60
 
-function makeRun(settings: Settings, keyStats: StatMap, bigramStats: StatMap): Run {
-  const targets = settings.mode === 'weak' ? drillTargets(keyStats, bigramStats) : []
+function makeRun(settings: Settings, keyStats: StatMap, bigramStats: StatMap, trigramStats: StatMap): Run {
+  const targets = settings.mode === 'weak' ? drillTargets(keyStats, bigramStats, trigramStats) : []
   const count = settings.mode === 'timed' ? TIMED_CHUNK : settings.wordCount
   return { targets, session: createSession(generateText(settings, count, Math.random, targets)) }
 }
@@ -58,8 +59,8 @@ function toRecord(s: SessionState, settings: Settings): SessionRecord {
   }
 }
 
-export function Practice({ settings, keyStats, bigramStats, best, onComplete }: Props) {
-  const [run, setRun] = useState(() => makeRun(settings, keyStats, bigramStats))
+export function Practice({ settings, keyStats, bigramStats, trigramStats, best, onComplete }: Props) {
+  const [run, setRun] = useState(() => makeRun(settings, keyStats, bigramStats, trigramStats))
   const [result, setResult] = useState<Result | null>(null)
   const [now, setNow] = useState(() => performance.now())
   const { session } = run
@@ -69,7 +70,7 @@ export function Practice({ settings, keyStats, bigramStats, best, onComplete }: 
   const running = session.startTime !== null && !isFinished(session)
 
   const restart = () => {
-    const r = makeRun(settings, keyStats, bigramStats)
+    const r = makeRun(settings, keyStats, bigramStats, trigramStats)
     sessionRef.current = r.session
     setRun(r)
     setResult(null)
@@ -82,7 +83,7 @@ export function Practice({ settings, keyStats, bigramStats, best, onComplete }: 
     setRun((r) => ({ ...r, session: next }))
     if (isFinished(next) && !isFinished(prev)) {
       const record = toRecord(next, settings)
-      setResult({ record, runKeyStats: keyStatsFrom(next.strokes), best })
+      setResult({ record, strokes: next.strokes, best })
       onComplete(record, next.strokes)
     }
   }
@@ -145,14 +146,15 @@ export function Practice({ settings, keyStats, bigramStats, best, onComplete }: 
             </>
           ) : (
             <span className="muted">
-              Not enough data yet. Complete a few runs in Words or Timed mode first; showing all words for now.
+              Not enough data yet. Complete a few runs in Words or Timed mode first so your tricky letter sequences can
+              be found; showing all words for now.
             </span>
           )}
         </div>
       )}
 
       {result ? (
-        <ResultCard record={result.record} runKeyStats={result.runKeyStats} best={result.best} />
+        <ResultCard record={result.record} strokes={result.strokes} best={result.best} />
       ) : (
         <>
           <div className="live">

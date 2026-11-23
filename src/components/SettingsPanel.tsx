@@ -44,7 +44,7 @@ function Group<T extends string | number>({
 const modes: Opt<Mode>[] = [
   { value: 'words', label: 'Words' },
   { value: 'timed', label: 'Timed' },
-  { value: 'weak', label: 'Weak keys', title: 'Drill words that contain your slowest and most error-prone keys' },
+  { value: 'weak', label: 'Weak spots', title: 'Drill words that contain your most error-prone letter sequences' },
 ]
 const languages: Opt<Language>[] = [
   { value: 'en', label: 'English' },

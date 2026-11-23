@@ -45,6 +45,8 @@ export function typeChar(s: SessionState, ch: string, now: number, opts: Session
     correct,
     latency: s.lastTime === null ? null : now - s.lastTime,
     prev: pos > 0 ? s.target[pos - 1] : null,
+    prev2: pos > 1 ? s.target[pos - 2] : null,
+    next: s.target[pos + 1] ?? null,
   }
   const startTime = s.startTime ?? now
   const strokes = [...s.strokes, stroke]

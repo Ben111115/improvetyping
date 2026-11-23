@@ -1,22 +1,35 @@
-import type { SessionRecord, StatMap } from '../types'
-import { weakest } from '../engine/metrics'
+import { ERROR_LABELS, type ErrorKind } from '../engine/keyboard'
+import { avgLatency, bigramStatsFrom, errorKindsFrom } from '../engine/metrics'
+import type { Keystroke, SessionRecord } from '../types'
 
 interface Props {
   record: SessionRecord
-  runKeyStats: StatMap
+  strokes: Keystroke[]
   best: number
 }
 
-function keyLabel(k: string) {
-  return k === ' ' ? 'space' : k
+const show = (s: string) => s.replace(/ /g, '␣')
+
+// Sequence of expected chars leading into each error, e.g. "th" when "h" was missed after "t".
+function missedSequences(strokes: Keystroke[]) {
+  const counts = new Map<string, { n: number; typed: string }>()
+  for (const k of strokes) {
+    if (k.correct) continue
+    const seq = ((k.prev ?? '') + k.expected).toLowerCase()
+    const e = counts.get(seq) ?? { n: 0, typed: k.typed }
+    e.n++
+    counts.set(seq, e)
+  }
+  return [...counts.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 8)
 }
 
-export function ResultCard({ record, runKeyStats, best }: Props) {
-  const missed = Object.entries(runKeyStats)
-    .filter(([, s]) => s.errors > 0)
-    .sort((a, b) => b[1].errors - a[1].errors)
+export function ResultCard({ record, strokes, best }: Props) {
+  const missed = missedSequences(strokes)
+  const kinds = Object.entries(errorKindsFrom(strokes)).sort((a, b) => b[1] - a[1]) as [ErrorKind, number][]
+  const slowPairs = Object.entries(bigramStatsFrom(strokes))
+    .filter(([, s]) => s.latencyCount >= 1)
+    .sort((a, b) => (avgLatency(b[1]) ?? 0) - (avgLatency(a[1]) ?? 0))
     .slice(0, 6)
-  const slow = weakest(runKeyStats, { minAttempts: 3, limit: 5 })
   const isBest = record.wpm >= best && record.wpm > 0
 
   return (
@@ -39,19 +52,31 @@ export function ResultCard({ record, runKeyStats, best }: Props) {
       </div>
       {missed.length > 0 && (
         <div className="result-keys">
-          <span className="group-label">Missed</span>
-          {missed.map(([k, s]) => (
-            <kbd key={k}>
-              {keyLabel(k)} <small>x{s.errors}</small>
+          <span className="group-label">Missed in</span>
+          {missed.map(([seq, e]) => (
+            <kbd key={seq} title={`typed "${e.typed}"`}>
+              {show(seq)} {e.n > 1 && <small>x{e.n}</small>}
             </kbd>
           ))}
         </div>
       )}
-      {slow.length > 0 && (
+      {kinds.length > 0 && (
         <div className="result-keys">
-          <span className="group-label">Weakest</span>
-          {slow.map((w) => (
-            <kbd key={w.key}>{keyLabel(w.key)}</kbd>
+          <span className="group-label">Error types</span>
+          {kinds.map(([kind, n]) => (
+            <span key={kind} className="chip">
+              {ERROR_LABELS[kind]} <b>{n}</b>
+            </span>
+          ))}
+        </div>
+      )}
+      {slowPairs.length > 0 && (
+        <div className="result-keys">
+          <span className="group-label">Slowest pairs</span>
+          {slowPairs.map(([k, s]) => (
+            <kbd key={k} title={`${Math.round(avgLatency(s) ?? 0)} ms`}>
+              {k}
+            </kbd>
           ))}
         </div>
       )}
