@@ -1,4 +1,15 @@
-import { GOALS, LESSONS, UNITS, goalWpm, isPassed, upNext, type CourseProgress, type Lesson } from '../course/lessons'
+import {
+  GOALS,
+  LESSONS,
+  MIN_PACE,
+  UNITS,
+  isPassed,
+  lessonState,
+  targetWpm,
+  upNext,
+  type CourseProgress,
+  type Lesson,
+} from '../course/lessons'
 import { useEffect } from 'react'
 import { Segmented } from './Segmented'
 
@@ -6,6 +17,7 @@ interface Props {
   course: CourseProgress
   onStart: (lesson: Lesson) => void
   onGoal: (wpm: number) => void
+  onPace: (wpm: number) => void
   onWeakSpots: () => void
 }
 
@@ -28,10 +40,14 @@ function Ring({ value }: { value: number }) {
   )
 }
 
-export function LearnPath({ course, onStart, onGoal, onWeakSpots }: Props) {
+export function LearnPath({ course, onStart, onGoal, onPace, onWeakSpots }: Props) {
   const next = upNext(course)
   const done = LESSONS.filter((l) => isPassed(course, l.id)).length
   const goal = course.goalWpm
+  const pace = course.pace
+  const speedRound = next !== undefined && isPassed(course, next.id)
+  // Share of the climb from the slowest pace to the goal.
+  const climb = goal > MIN_PACE ? (pace - MIN_PACE) / (goal - MIN_PACE) : 1
 
   // Enter starts the next lesson, so the whole path can be run from the keyboard.
   useEffect(() => {
@@ -56,12 +72,12 @@ export function LearnPath({ course, onStart, onGoal, onWeakSpots }: Props) {
           </span>
         </div>
         <div className="hero-body">
-          <span className="group-label">{next ? 'Up next' : 'Path complete'}</span>
-          <h2>{next ? next.title : 'Every lesson passed'}</h2>
+          <span className="group-label">{!next ? 'Path mastered' : speedRound ? 'Speed round' : 'Up next'}</span>
+          <h2>{next ? next.title : `Every lesson at ${goal} wpm`}</h2>
           <p className="muted">
             {next
-              ? `${next.focus} · goal ${goalWpm(next, goal)} wpm at ${next.accuracy}% accuracy`
-              : 'Raise your goal speed to go through the path again at a faster pace.'}
+              ? `${next.focus} · target ${targetWpm(next, pace)} wpm at ${next.accuracy}% accuracy`
+              : 'Pick a higher goal to keep climbing.'}
           </p>
           <div className="hero-actions">
             {next && (
@@ -75,7 +91,27 @@ export function LearnPath({ course, onStart, onGoal, onWeakSpots }: Props) {
           </div>
         </div>
         <div className="hero-goal">
-          <span className="group-label">Goal speed</span>
+          <span className="group-label">Pace</span>
+          <div className="pace">
+            <button className="pace-step" onClick={() => onPace(pace - 5)} aria-label="Lower pace by 5">
+              −
+            </button>
+            <span className="pace-value">
+              {pace}
+              <small> wpm</small>
+            </span>
+            <button className="pace-step" onClick={() => onPace(pace + 5)} aria-label="Raise pace by 5">
+              +
+            </button>
+          </div>
+          <div className="pace-bar" aria-hidden>
+            <span style={{ transform: `scaleX(${Math.max(0, Math.min(1, climb))})` }} />
+          </div>
+          <span className="hero-goal-note">
+            Rises with every pass, eases off after a few close misses. Targets scale from it: symbols aim lower, sprints
+            higher.
+          </span>
+          <span className="group-label goal-label">Goal</span>
           <Segmented
             small
             label="Goal speed"
@@ -83,7 +119,6 @@ export function LearnPath({ course, onStart, onGoal, onWeakSpots }: Props) {
             onChange={onGoal}
             options={GOALS.map((g) => ({ value: g, label: String(g) }))}
           />
-          <span className="hero-goal-note">wpm on plain words. Numbers and symbols aim lower.</span>
         </div>
       </section>
 
@@ -94,7 +129,7 @@ export function LearnPath({ course, onStart, onGoal, onWeakSpots }: Props) {
         </div>
         <div>
           <b>2. Then speed</b>
-          <span>Once accurate, push slightly past comfortable until you reach the goal.</span>
+          <span>Your pace starts near your real speed and climbs 1-2 wpm with every pass, up to your goal.</span>
         </div>
         <div>
           <b>3. Little and often</b>
@@ -118,7 +153,8 @@ export function LearnPath({ course, onStart, onGoal, onWeakSpots }: Props) {
             <ol className="lessons">
               {unit.lessons.map((l) => {
                 const p = course.lessons[l.id]
-                const state = isPassed(course, l.id) ? 'passed' : p ? 'started' : 'new'
+                const ls = lessonState(course, l.id)
+                const state = ls === 'new' && p ? 'started' : ls
                 return (
                   <li key={l.id}>
                     <button className={'lesson' + (l === next ? ' current' : '')} onClick={() => onStart(l)}>
@@ -128,7 +164,7 @@ export function LearnPath({ course, onStart, onGoal, onWeakSpots }: Props) {
                         <span className="lesson-focus">{l.focus}</span>
                       </span>
                       <span className="lesson-score">
-                        {p ? <b>{Math.round(p.bestWpm)}</b> : '–'} / {goalWpm(l, goal)} wpm
+                        {p ? <b>{Math.round(p.bestWpm)}</b> : '–'} / {targetWpm(l, pace)} wpm
                       </span>
                       <span className="chevron" aria-hidden>
                         ›

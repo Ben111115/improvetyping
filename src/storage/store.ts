@@ -1,4 +1,4 @@
-import { emptyCourse, type CourseProgress } from '../course/lessons'
+import { emptyCourse, migrateCourse, type CourseProgress } from '../course/lessons'
 import type { Counts } from '../engine/metrics'
 import type { SessionRecord, Settings, StatMap } from '../types'
 
@@ -57,7 +57,10 @@ export function load(): StoredData {
       ...emptyData(),
       ...parsed,
       settings: { ...defaultSettings, ...parsed.settings },
-      course: { ...emptyCourse(), ...parsed.course },
+      course: migrateCourse(
+        parsed.course,
+        (parsed.sessions ?? []).slice(-10).map((s) => s.wpm),
+      ),
     } as StoredData
   } catch {
     return emptyData()

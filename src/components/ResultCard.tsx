@@ -19,10 +19,10 @@ interface Props {
 
 // Accuracy is checked first: speed built on errors has to be unlearned later.
 function verdict(o: LessonOutcome, wpm: number, acc: number): string {
-  if (o.passed) return 'Passed. Both goals met.'
+  if (o.passed) return 'Passed. Your pace goes up a notch.'
   if (acc < o.accuracy)
     return `Accuracy ${acc.toFixed(1)}% is below ${o.accuracy}%. Slow down until every key lands, the speed follows.`
-  return `Accurate, now ${Math.ceil(o.goalWpm - wpm)} wpm to go. Push the pace a little on the next run.`
+  return `Accurate, now ${Math.ceil(o.goalWpm - wpm)} wpm to go. Push a little harder; after a few close misses the target eases off.`
 }
 
 const show = (s: string) => s.replace(/ /g, '␣')

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { lessonText } from '../course/generate'
-import { goalWpm, passes, type Lesson } from '../course/lessons'
+import { passes, targetWpm, type Lesson } from '../course/lessons'
 import { generateText } from '../engine/generator'
 import type { ShiftState } from '../engine/keyboard'
 import { accuracy, correctChars, drillTargets, wpm } from '../engine/metrics'
@@ -27,7 +27,8 @@ interface Props {
   best: number
   onComplete: (record: SessionRecord, strokes: Keystroke[]) => void
   lesson?: Lesson
-  goal?: number
+  // current course pace; lesson targets are scaled from it
+  pace?: number
   // Called from the result screen when a lesson was passed.
   onNext?: () => void
 }
@@ -41,6 +42,9 @@ interface Result {
   record: SessionRecord
   strokes: Keystroke[]
   best: number
+  // fixed when the run ends: the pace moves right after, which must not change the verdict
+  target: number | null
+  passed: boolean
 }
 
 const TIMED_CHUNK = 60
@@ -84,7 +88,7 @@ export function Practice({
   best,
   onComplete,
   lesson,
-  goal = 40,
+  pace = 30,
   onNext,
 }: Props) {
   const [run, setRun] = useState(() => makeRun(settings, keyStats, bigramStats, trigramStats, lesson))
@@ -116,7 +120,13 @@ export function Practice({
     setRun((r) => ({ ...r, session: next }))
     if (isFinished(next) && !isFinished(prev)) {
       const record = toRecord(next, settings, lesson)
-      setResult({ record, strokes: next.strokes, best })
+      setResult({
+        record,
+        strokes: next.strokes,
+        best,
+        target: lesson ? targetWpm(lesson, pace) : null,
+        passed: lesson !== undefined && passes(lesson, pace, record.wpm, record.accuracy),
+      })
       onComplete(record, next.strokes)
     }
   }
@@ -151,9 +161,7 @@ export function Practice({
     return () => clearTimeout(id)
   }, [timed, running, session.startTime, timeLimit])
 
-  const target = lesson ? goalWpm(lesson, goal) : null
-  const passed =
-    result !== null && lesson !== undefined && passes(lesson, goal, result.record.wpm, result.record.accuracy)
+  const passed = result?.passed === true
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -201,7 +209,9 @@ export function Practice({
           record={result.record}
           strokes={result.strokes}
           best={result.best}
-          lesson={lesson && target !== null ? { goalWpm: target, accuracy: lesson.accuracy, passed } : undefined}
+          lesson={
+            lesson && result.target !== null ? { goalWpm: result.target, accuracy: lesson.accuracy, passed } : undefined
+          }
           onNext={passed ? onNext : undefined}
           onRetry={restart}
         />

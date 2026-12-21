@@ -4,7 +4,7 @@ import { Practice } from './components/Practice'
 import { Segmented } from './components/Segmented'
 import { SettingsPanel } from './components/SettingsPanel'
 import { Stats } from './components/Stats'
-import { goalWpm, lessonById, nextLesson, recordRun } from './course/lessons'
+import { clampPace, lessonById, nextLesson, recordRun, targetWpm, upNext } from './course/lessons'
 import {
   bigramStatsFrom,
   errorKindsFrom,
@@ -55,7 +55,9 @@ export default function App() {
   }
 
   const best = data.sessions.reduce((m, s) => Math.max(m, s.wpm), 0)
-  const following = lesson ? nextLesson(lesson.id) : undefined
+  // After a pass: the next unpassed lesson, or in speed rounds the slowest one.
+  const upcoming = upNext(data.course)
+  const following = lesson ? (upcoming && upcoming.id !== lesson.id ? upcoming : nextLesson(lesson.id)) : undefined
 
   const practice = (
     <Practice
@@ -67,7 +69,7 @@ export default function App() {
       best={best}
       onComplete={onComplete}
       lesson={tab === 'learn' ? lesson : undefined}
-      goal={data.course.goalWpm}
+      pace={data.course.pace}
       onNext={following ? () => setLessonId(following.id) : undefined}
     />
   )
@@ -100,7 +102,7 @@ export default function App() {
                 <div className="lesson-bar-title">
                   <h2>{lesson.title}</h2>
                   <span className="muted">
-                    {lesson.focus} · goal {goalWpm(lesson, data.course.goalWpm)} wpm at {lesson.accuracy}%
+                    {lesson.focus} · target {targetWpm(lesson, data.course.pace)} wpm at {lesson.accuracy}%
                     {lesson.forceShift && ' · opposite Shift'}
                   </span>
                 </div>
@@ -111,7 +113,10 @@ export default function App() {
             <LearnPath
               course={data.course}
               onStart={(l) => setLessonId(l.id)}
-              onGoal={(g) => setData((d) => ({ ...d, course: { ...d.course, goalWpm: g } }))}
+              onGoal={(g) =>
+                setData((d) => ({ ...d, course: { ...d.course, goalWpm: g, pace: clampPace(d.course.pace, g) } }))
+              }
+              onPace={(p) => setData((d) => ({ ...d, course: { ...d.course, pace: clampPace(p, d.course.goalWpm) } }))}
               onWeakSpots={() => {
                 setData((d) => ({ ...d, settings: { ...d.settings, mode: 'weak' } }))
                 setTab('practice')

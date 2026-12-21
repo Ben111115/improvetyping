@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { lessonText } from '../../course/generate'
-import { LESSONS, emptyCourse, isPassed, lessonById, recordRun, upNext } from '../../course/lessons'
+import {
+  LESSONS,
+  baselinePace,
+  emptyCourse,
+  isPassed,
+  lessonById,
+  lessonState,
+  migrateCourse,
+  recordRun,
+  targetWpm,
+  upNext,
+} from '../../course/lessons'
 import { fingerHint, keyPos, requiredShift, shiftOk } from '../keyboard'
 import { correctChars, errorKindsFrom, shiftStatsFrom } from '../metrics'
 import { backspace, createSession, typeChar } from '../session'
@@ -82,14 +93,45 @@ describe('lessons', () => {
     for (const w of caps) expect(keyPos(w[0])?.hand).toBe('L')
   })
 
-  it('passes a lesson only with accuracy and speed, per goal', () => {
+  it('passes a lesson only with accuracy and speed at the current pace', () => {
     const home = lessonById('home')!
-    let c = emptyCourse()
+    let c = emptyCourse(40)
     c = recordRun(c, home, 60, 90)
     expect(isPassed(c, 'home')).toBe(false)
+    expect(c.pace).toBe(40)
     c = recordRun(c, home, 60, 99)
     expect(isPassed(c, 'home')).toBe(true)
-    expect(upNext(c)?.id).toBe('top')
-    expect(isPassed({ ...c, goalWpm: 80 }, 'home')).toBe(false)
+    expect(c.pace).toBe(42)
+    expect(upNext(c)?.id).not.toBe('home')
+  })
+
+  it('climbs the pace with passes, caps it at the goal and eases off after slow runs', () => {
+    const l = lessonById('bi-en-1')!
+    let c = { ...emptyCourse(40), goalWpm: 45 }
+    for (let i = 0; i < 10; i++) c = recordRun(c, l, targetWpm(l, c.pace), 98)
+    expect(c.pace).toBe(45)
+    expect(lessonState(c, l.id)).toBe('mastered')
+    const slow = targetWpm(l, c.pace) - 3
+    for (let i = 0; i < 3; i++) c = recordRun(c, l, slow, 98)
+    expect(c.pace).toBe(43)
+    // Misses on accuracy leave the pace alone.
+    for (let i = 0; i < 5; i++) c = recordRun(c, l, 10, 80)
+    expect(c.pace).toBe(43)
+  })
+
+  it('starts the pace below recent speed and migrates old saves', () => {
+    expect(baselinePace([])).toBe(25)
+    expect(baselinePace([60, 70])).toBe(55)
+    const c = migrateCourse(
+      { goalWpm: 100, lessons: { home: { runs: 2, bestWpm: 38, bestAccuracy: 99, passedGoal: 40 } } },
+      [50],
+    )
+    expect(c.pace).toBe(43)
+    expect(c.lessons.home.passedPace).toBe(38)
+  })
+
+  it('has unique lesson ids', () => {
+    expect(new Set(LESSONS.map((l) => l.id)).size).toBe(LESSONS.length)
+    expect(LESSONS.length).toBeGreaterThanOrEqual(55)
   })
 })
