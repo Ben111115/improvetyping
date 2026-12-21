@@ -1,4 +1,5 @@
 import { GOALS, LESSONS, UNITS, goalWpm, isPassed, upNext, type CourseProgress, type Lesson } from '../course/lessons'
+import { useEffect } from 'react'
 import { Segmented } from './Segmented'
 
 interface Props {
@@ -32,6 +33,18 @@ export function LearnPath({ course, onStart, onGoal, onWeakSpots }: Props) {
   const done = LESSONS.filter((l) => isPassed(course, l.id)).length
   const goal = course.goalWpm
 
+  // Enter starts the next lesson, so the whole path can be run from the keyboard.
+  useEffect(() => {
+    if (!next) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.target instanceof HTMLButtonElement) return
+      e.preventDefault()
+      onStart(next)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [next, onStart])
+
   return (
     <div className="learn">
       <section className="hero">
@@ -53,7 +66,7 @@ export function LearnPath({ course, onStart, onGoal, onWeakSpots }: Props) {
           <div className="hero-actions">
             {next && (
               <button className="btn primary" onClick={() => onStart(next)}>
-                {course.lessons[next.id] ? 'Continue' : 'Start'}
+                {course.lessons[next.id] ? 'Continue' : 'Start'} <kbd className="on-accent">Enter</kbd>
               </button>
             )}
             <button className="btn" onClick={onWeakSpots}>

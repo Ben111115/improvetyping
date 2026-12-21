@@ -113,12 +113,8 @@ export function ResultCard({ record, strokes, best, lesson, onNext, onRetry }: P
         </div>
       )}
       <p className="hint">
-        Press <kbd>Tab</kbd> or <kbd>Esc</kbd> for a new run
-        {onNext && (
-          <>
-            , <kbd>Enter</kbd> for the next lesson
-          </>
-        )}
+        <kbd>Enter</kbd> {onNext ? 'next lesson' : lesson ? 'try again' : 'next run'} · <kbd>Tab</kbd> / <kbd>Esc</kbd>{' '}
+        new text
       </p>
     </div>
   )
