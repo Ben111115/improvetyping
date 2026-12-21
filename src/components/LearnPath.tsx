@@ -132,7 +132,11 @@ export function LearnPath({ course, onStart, onGoal, onPace, onWeakSpots }: Prop
           <span>Your pace starts near your real speed and climbs 1-2 wpm with every pass, up to your goal.</span>
         </div>
         <div>
-          <b>3. Little and often</b>
+          <b>3. Real words</b>
+          <span>Speed comes from typing whole words as one motion. Drills use real words wherever possible.</span>
+        </div>
+        <div>
+          <b>4. Little and often</b>
           <span>10–20 minutes a day: one warm-up, the next lesson, then your weak spots.</span>
         </div>
       </section>

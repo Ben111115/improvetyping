@@ -75,8 +75,14 @@ export const UNITS: Unit[] = [
     title: 'Letters',
     summary: 'Every letter from its home finger, one hand at a time, without looking.',
     lessons: [
-      L('home-left', 'Home row, left hand', 'a s d f g', { kind: 'letters', chars: 'asdfg' }, 0.7, { accuracy: 97 }),
-      L('home-right', 'Home row, right hand', 'h j k l', { kind: 'letters', chars: 'hjkl' }, 0.7, { accuracy: 97 }),
+      L('home-left', 'Home row, left hand', 'a s d f g · short warm-up', { kind: 'letters', chars: 'asdfg' }, 0.7, {
+        accuracy: 97,
+        words: 15,
+      }),
+      L('home-right', 'Home row, right hand', 'h j k l · short warm-up', { kind: 'letters', chars: 'hjkl' }, 0.7, {
+        accuracy: 97,
+        words: 15,
+      }),
       L('home', 'Home row', 'a s d f g h j k l', { kind: 'letters', chars: HOME }, 0.8, { accuracy: 97 }),
       L('top-left', 'Top row, left hand', 'q w e r t', { kind: 'letters', chars: HOME + 'qwert' }, 0.75, {
         accuracy: 97,
