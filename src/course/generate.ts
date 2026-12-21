@@ -41,29 +41,43 @@ function pseudoWord(chars: string, rng: Rng): string {
   return w
 }
 
+// Real words whenever the letter set allows it: speed comes from typing whole
+// words as one motion, so pseudo-words only fill in for sets with almost no words.
 function letters(chars: string, pool: string[], count: number, rng: Rng): string[] {
   const allowed = new Set(chars)
-  const real = pool.filter((w) => [...w].every((c) => allowed.has(c)))
-  // Real words when there are enough of them, padded with pseudo-words.
+  const real = pool.filter((w) => w.length >= 2 && [...w].every((c) => allowed.has(c)))
+  if (real.length >= 6) return sample(real, count, rng)
   return Array.from({ length: count }, () =>
-    real.length >= 12 && rng() < 0.7 ? pick(real, rng) : pseudoWord(chars, rng),
+    real.length > 0 && rng() < 0.5 ? pick(real, rng) : pseudoWord(chars, rng),
   )
 }
 
 // Each sequence first on its own ("th th"), then in words that contain it.
 // common: everyday words, preferred so drills use words worth getting fast at.
+// Words that contain the sequences, interleaved: the sequence is learned inside
+// real words instead of as a bare fragment. common: everyday words, preferred.
 function ngrams(grams: string[], common: string[], pool: string[], count: number, rng: Rng): string[] {
-  const out: string[] = []
-  const per = Math.max(3, Math.floor(count / grams.length))
-  for (const g of shuffle(grams, rng)) {
+  const lists = grams.map((g) => {
     const easy = common.filter((w) => w.includes(g))
-    const words = easy.length >= 3 ? easy : pool.filter((w) => w.includes(g))
-    out.push(g, g)
-    // With only a word or two to choose from, cycle through them instead of repeating one.
-    const picks = words.length >= 3 ? sample(words, per - 2, rng) : words.slice(0, per - 2)
-    out.push(...(picks.length > 0 ? picks : [g]))
+    return easy.length >= 3 ? easy : pool.filter((w) => w.includes(g))
+  })
+  const out: string[] = []
+  // Sequences with no word at all appear once on their own.
+  grams.forEach((g, i) => lists[i].length === 0 && out.push(g))
+  const usable = lists.filter((l) => l.length > 0)
+  for (let i = 0; usable.length > 0 && out.length < count; i++) {
+    const list = usable[i % usable.length]
+    let w = pick(list, rng)
+    if (list.length > 1 && out.includes(w) && rng() < 0.7) w = pick(list, rng)
+    out.push(w)
   }
-  return out.slice(0, Math.max(count, grams.length * 2))
+  // Round-robin gives every sequence equal share; shuffling makes it read like text.
+  const shuffled = shuffle(out, rng)
+  for (let i = 1; i < shuffled.length; i++) {
+    if (shuffled[i] === shuffled[i - 1])
+      [shuffled[i], shuffled[shuffled.length - 1]] = [shuffled[shuffled.length - 1], shuffled[i]]
+  }
+  return shuffled
 }
 
 function oneHand(hand: 'L' | 'R', pool: string[], count: number, rng: Rng): string[] {
@@ -143,7 +157,7 @@ function symbols(chars: string, pool: string[], count: number, rng: Rng): string
   const syms = [...chars]
   return Array.from({ length: count }, (_, i) => {
     const s = pick(syms, rng)
-    // Mostly the symbol right next to a short word or number, sometimes doubled up.
+    // Always next to a real word or number, the way symbols show up in text.
     const w = i % 3 === 0 ? String(int(rng, 100)) : pick(pool, rng)
     switch (int(rng, 4)) {
       case 0:
@@ -153,7 +167,7 @@ function symbols(chars: string, pool: string[], count: number, rng: Rng): string
       case 2:
         return w + s + pick(syms, rng)
       default:
-        return s + s
+        return w + s + pick(pool, rng)
     }
   })
 }
@@ -525,7 +539,8 @@ export function lessonText(lesson: Lesson, language: Language, rng: Rng = Math.r
   let words: string[]
   switch (src.kind) {
     case 'letters':
-      words = letters(src.chars, pool, n, rng)
+      // Small letter sets have few words; both languages together give more.
+      words = letters(src.chars, [...new Set([...pool, ...wordPool('mixed', ALL_TIERS)])], n, rng)
       break
     case 'ngrams':
       words = ngrams(src.grams, easy, pool, n, rng)
