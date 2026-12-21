@@ -91,12 +91,13 @@ export function transition(from: string, to: string): Transition | null {
   return 'same-hand'
 }
 
-export type ErrorKind = 'swap' | 'neighbor' | 'case' | 'other'
+export type ErrorKind = 'swap' | 'neighbor' | 'case' | 'shift' | 'other'
 
 export const ERROR_LABELS: Record<ErrorKind, string> = {
   swap: 'Swapped order (typed the next letter too early)',
   neighbor: 'Hit a neighbouring key',
   case: 'Wrong case (Shift)',
+  shift: 'Same-hand Shift (use the opposite pinky)',
   other: 'Other',
 }
 
@@ -109,9 +110,55 @@ export function errorKind(
   prev: string | null = null,
   afterSwap = false,
 ): ErrorKind {
+  // Right character, wrong technique: only the opposite-Shift rule marks these.
+  if (typed === expected) return 'shift'
   if (next !== null && typed === next) return 'swap'
   if (afterSwap && typed === prev) return 'swap'
   if (typed.toLowerCase() === expected.toLowerCase()) return 'case'
   if (areNeighbors(expected, typed)) return 'neighbor'
   return 'other'
+}
+
+// ---------- Shift technique ----------
+
+// Which Shift keys were held when a character arrived.
+export type ShiftState = 'L' | 'R' | 'both' | 'none'
+
+const SHIFTED = new Set(ROWS.flatMap((r) => [...r.shifted]))
+
+export function needsShift(ch: string): boolean {
+  if (SHIFTED.has(ch)) return true
+  return /\p{Lu}/u.test(ch) && keyPos(ch) !== undefined
+}
+
+// Touch-typing rule: Shift is pressed with the pinky of the other hand,
+// so the typing hand stays on its home position.
+export function requiredShift(ch: string): Hand | null {
+  if (!needsShift(ch)) return null
+  const p = keyPos(ch)
+  if (!p) return null
+  return p.hand === 'L' ? 'R' : 'L'
+}
+
+// prev/next are the neighbouring expected chars. Inside an all-caps run
+// (e.g. "NASA") holding one Shift for the whole run is fine.
+export function shiftOk(expected: string, shift: ShiftState, prev: string | null, next: string | null): boolean {
+  const req = requiredShift(expected)
+  if (req === null) return true
+  if (shift === 'none') return false
+  if (shift === 'both' || shift === req) return true
+  const isCap = (c: string | null) => c !== null && /\p{Lu}/u.test(c)
+  return /\p{Lu}/u.test(expected) && (isCap(prev) || isCap(next))
+}
+
+const HAND_NAMES: Record<Hand, string> = { L: 'Left', R: 'Right' }
+
+// e.g. "Right pinky + Left Shift"
+export function fingerHint(ch: string): string | null {
+  if (ch === ' ') return 'Thumb'
+  const p = keyPos(ch)
+  if (!p) return null
+  const req = requiredShift(ch)
+  const base = `${HAND_NAMES[p.hand]} ${p.finger}`
+  return req ? `${base} + ${HAND_NAMES[req]} Shift` : base
 }

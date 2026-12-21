@@ -21,6 +21,9 @@
   --nodata: rgba(118, 118, 128, 0.1);
   --heat-low: #e3e3e8;
   --heat-high: #e8590c;
+  --green: #34c759;
+  --warn: #c93400;
+  --shift-miss: #bf5af2;
 
   font:
     100%/1.5 system-ui,
@@ -55,6 +58,9 @@
     --nodata: rgba(118, 118, 128, 0.14);
     --heat-low: #3a3a3c;
     --heat-high: #ff8a3d;
+    --green: #30d158;
+    --warn: #ff9f0a;
+    --shift-miss: #da8fff;
   }
 }
 
@@ -91,7 +97,7 @@ kbd {
   min-height: 100vh;
 }
 
-header {
+.topbar {
   position: sticky;
   top: 0;
   z-index: 10;
@@ -136,6 +142,7 @@ main {
 /* ---------- Segmented control ---------- */
 
 .seg {
+  position: relative;
   display: inline-flex;
   gap: 2px;
   padding: 2px;
@@ -144,6 +151,8 @@ main {
 }
 
 .seg button {
+  position: relative;
+  z-index: 1;
   border: 0;
   background: transparent;
   padding: 0.3rem 0.85rem;
@@ -152,30 +161,80 @@ main {
   font-weight: 500;
   color: var(--text-2);
   transition:
-    background-color 200ms ease,
     color 200ms ease,
-    box-shadow 200ms ease,
     transform 100ms ease-out;
 }
 
 /* Feedback on press, not on release */
 .seg button:active,
-.danger:active {
-  transform: scale(0.96);
+.btn:active,
+.danger:active,
+.lesson:active,
+.back:active {
+  transform: scale(0.97);
 }
 
 .seg button.active {
-  background: var(--surface-2);
   color: var(--text);
   font-weight: 600;
+}
+
+/* The selection is one physical thumb that slides between segments. */
+.seg-thumb {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  border-radius: 7px;
+  background: var(--surface-2);
   box-shadow:
     0 3px 8px rgba(0, 0, 0, 0.12),
     0 3px 1px rgba(0, 0, 0, 0.04);
 }
 
+.seg-thumb.animate {
+  /* Close to a critically damped spring: fast start, no overshoot. */
+  transition:
+    transform 320ms cubic-bezier(0.25, 1, 0.5, 1),
+    width 320ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+
 .seg.small button {
   padding: 0.2rem 0.65rem;
   font-size: 0.75rem;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------- Buttons ---------- */
+
+.btn {
+  border: 0;
+  border-radius: 980px;
+  padding: 0.5rem 1.1rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  background: var(--fill);
+  color: var(--text);
+  transition:
+    background-color 150ms ease,
+    transform 100ms ease-out;
+}
+
+.btn:hover {
+  background: var(--fill-strong);
+}
+
+.btn.primary {
+  background: var(--accent);
+  color: #fff;
+}
+
+.btn.primary:hover {
+  background: color-mix(in oklch, var(--accent) 88%, #000);
 }
 
 /* ---------- Settings ---------- */
@@ -207,23 +266,61 @@ main {
 
 .toggles {
   display: flex;
-  gap: 1rem;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
   align-items: center;
   min-height: 1.9rem;
   font-size: 0.8125rem;
 }
 
-.toggles label {
+.switch {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.5rem;
   cursor: pointer;
+  user-select: none;
 }
 
-.toggles input {
-  accent-color: var(--accent);
-  width: 1rem;
-  height: 1rem;
+.switch input {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 2.125rem;
+  height: 1.25rem;
+  margin: 0;
+  border-radius: 1rem;
+  background: var(--fill-strong);
+  cursor: pointer;
+  transition: background-color 200ms ease;
+}
+
+.switch input::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: calc(1.25rem - 4px);
+  height: calc(1.25rem - 4px);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.18),
+    0 0 1px rgba(0, 0, 0, 0.2);
+  transition: transform 260ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.switch input:checked {
+  background: var(--green);
+}
+
+.switch input:checked::after {
+  transform: translateX(0.875rem);
+}
+
+.switch input:disabled,
+.switch input:disabled + * {
+  opacity: 0.4;
+  cursor: default;
 }
 
 /* ---------- Practice ---------- */
@@ -326,6 +423,13 @@ main {
   color: var(--pending);
 }
 
+/* Right key, wrong Shift hand: a technique error, shown apart from typos. */
+.ch.shift-miss {
+  color: var(--correct);
+  text-decoration: underline wavy var(--shift-miss);
+  text-underline-offset: 0.3em;
+}
+
 .ch.cursor::before {
   content: '';
   position: absolute;
@@ -373,6 +477,11 @@ main {
   margin: 0;
   font-size: 0.8125rem;
   color: var(--text-muted);
+}
+
+.hint.warn {
+  color: var(--shift-miss);
+  font-weight: 500;
 }
 
 /* ---------- Result ---------- */
@@ -562,6 +671,15 @@ main {
   box-shadow: 0 0 0 2px var(--surface-1);
 }
 
+.kb-shift-key {
+  width: 4.425rem;
+}
+
+.kb-shift-key .kb-main {
+  font-size: 0.6875rem;
+  font-weight: 500;
+}
+
 .kb-space {
   width: 16rem;
 }
@@ -682,6 +800,404 @@ h4 {
   color: var(--text);
 }
 
+/* ---------- Keyboard guide ---------- */
+
+.guide {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.guide-kb {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: min(100%, 36rem);
+}
+
+.guide-row {
+  display: flex;
+  gap: 4px;
+}
+
+.gk {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 2rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: var(--surface-1);
+  box-shadow: 0 0 0 1px var(--grid);
+  font:
+    500 0.6875rem/1 ui-monospace,
+    'SF Mono',
+    Menlo,
+    monospace;
+  color: var(--text-muted);
+  transition:
+    background-color 120ms ease-out,
+    color 120ms ease-out;
+}
+
+.gk small {
+  font-size: 0.5625rem;
+  opacity: 0.7;
+}
+
+.gk.mod {
+  font-family: inherit;
+  font-size: 0.625rem;
+  align-items: flex-start;
+  padding-left: 0.4rem;
+}
+
+.gk.bump {
+  box-shadow:
+    0 0 0 1px var(--grid),
+    inset 0 -2px 0 var(--fill-strong);
+}
+
+.gk.space-pad {
+  visibility: hidden;
+}
+
+.gk.target {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: none;
+}
+
+.gk.held {
+  background: color-mix(in oklch, var(--accent) 30%, var(--surface-1));
+  color: var(--text);
+}
+
+.gk.target.held {
+  background: color-mix(in oklch, var(--accent) 75%, #000);
+}
+
+.gk.held.wrong {
+  background: var(--shift-miss);
+  color: #fff;
+}
+
+.guide-hint {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Learn path ---------- */
+
+.learn {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+h2 {
+  margin: 0.15rem 0 0.25rem;
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+
+.hero {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 1.5rem 2rem;
+  align-items: center;
+  padding: 1.75rem;
+  background: var(--surface-1);
+  border-radius: calc(var(--radius) + 4px);
+  box-shadow: var(--shadow);
+}
+
+.hero p {
+  margin: 0;
+}
+
+.hero-progress {
+  position: relative;
+  width: 5.5rem;
+  height: 5.5rem;
+}
+
+.ring {
+  width: 100%;
+  height: 100%;
+}
+
+.ring circle {
+  fill: none;
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+
+.ring-track {
+  stroke: var(--fill);
+}
+
+.ring-fill {
+  stroke: var(--green);
+  transition: stroke-dashoffset 600ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.hero-count {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.hero-count small {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.hero-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.hero-goal {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  align-self: start;
+}
+
+.hero-goal-note {
+  max-width: 15rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.method {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem;
+  font-size: 0.8125rem;
+  color: var(--text-2);
+}
+
+.method div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.method b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.unit {
+  padding: 1.25rem 0.75rem 0.75rem;
+}
+
+.unit-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 0 0.5rem 0.75rem;
+}
+
+.unit-head h3 {
+  margin: 0 0 0.15rem;
+}
+
+.unit-head p {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.unit-count {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.lessons {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Inset divider, aligned with the lesson title like an iOS list. */
+.lessons li + li::before {
+  content: '';
+  display: block;
+  height: 1px;
+  margin-left: 2.625rem;
+  background: var(--grid);
+}
+
+.lesson {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  width: 100%;
+  border: 0;
+  border-radius: 10px;
+  padding: 0.7rem 0.5rem;
+  background: transparent;
+  text-align: left;
+  transition:
+    background-color 120ms ease,
+    transform 100ms ease-out;
+}
+
+.lesson:hover {
+  background: var(--fill);
+}
+
+.lesson.current {
+  background: color-mix(in oklch, var(--accent) 9%, transparent);
+}
+
+.status {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--fill-strong);
+}
+
+.status.started {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  background: radial-gradient(circle, var(--accent) 0 0.25rem, transparent 0.27rem);
+}
+
+.status.passed {
+  box-shadow: none;
+  background: var(--green)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5.5 10.5l3 3 6-7' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 100% no-repeat;
+}
+
+.lesson-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.lesson-title {
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+
+.lesson-focus {
+  font:
+    0.75rem ui-monospace,
+    'SF Mono',
+    Menlo,
+    monospace;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lesson-score {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lesson-score b {
+  color: var(--text);
+}
+
+.chevron {
+  font-size: 1.25rem;
+  line-height: 1;
+  color: var(--pending);
+}
+
+/* ---------- Lesson run ---------- */
+
+.lesson-run {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.lesson-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.lesson-bar-title .muted {
+  font-size: 0.875rem;
+}
+
+.back {
+  align-self: flex-start;
+  border: 0;
+  background: transparent;
+  padding: 0.25rem 0;
+  font-size: 0.9375rem;
+  color: var(--accent);
+  transition: transform 100ms ease-out;
+}
+
+.back span {
+  font-size: 1.25rem;
+  line-height: 0;
+  margin-right: 0.15rem;
+}
+
+.verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.875rem 1rem;
+  border-radius: 12px;
+  background: color-mix(in oklch, var(--warn) 12%, transparent);
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+
+.verdict.pass {
+  background: color-mix(in oklch, var(--green) 16%, transparent);
+}
+
+.verdict-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+@media (max-width: 48rem) {
+  .hero {
+    grid-template-columns: auto 1fr;
+  }
+  .hero-goal {
+    grid-column: 1 / -1;
+  }
+}
+
 /* ---------- Accessibility preferences ---------- */
 
 @media (prefers-reduced-motion: reduce) {
@@ -695,8 +1211,15 @@ h4 {
     animation: fade 200ms ease;
   }
   .seg button:active,
+  .btn:active,
+  .lesson:active,
+  .back:active,
   .danger:active {
     transform: none;
+  }
+  .seg-thumb.animate,
+  .switch input::after {
+    transition: none;
   }
 }
 
@@ -707,7 +1230,7 @@ h4 {
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  header {
+  .topbar {
     background: var(--bg);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -721,6 +1244,7 @@ h4 {
   .settings,
   .typing-area,
   .result,
+  .hero,
   .tile,
   .chart,
   .heatmap,

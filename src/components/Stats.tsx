@@ -1,4 +1,4 @@
-import { weakest, type Counts, type WeakItem } from '../engine/metrics'
+import { avgLatency, errorRate, weakest, type Counts, type WeakItem } from '../engine/metrics'
 import type { SessionRecord, StatMap } from '../types'
 import { KeyboardHeatmap } from './KeyboardHeatmap'
 import { ProgressChart } from './ProgressChart'
@@ -11,6 +11,7 @@ interface Props {
   trigramStats: StatMap
   transitionStats: StatMap
   errorKinds: Counts
+  shiftStats: StatMap
   onReset: () => void
 }
 
@@ -48,7 +49,48 @@ function WeakTable({ title, column, items }: { title: string; column: string; it
   )
 }
 
-export function Stats({ sessions, keyStats, bigramStats, trigramStats, transitionStats, errorKinds, onReset }: Props) {
+function ShiftCard({ shiftStats }: { shiftStats: StatMap }) {
+  const sides = (['R', 'L'] as const).map((side) => ({ side, s: shiftStats[side] })).filter((x) => x.s?.attempts >= 3)
+  if (sides.length === 0) return null
+  return (
+    <div className="card">
+      <h3>Shift technique</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Should use</th>
+            <th>For</th>
+            <th>Errors</th>
+            <th>Avg ms</th>
+          </tr>
+        </thead>
+        <tbody>
+          {sides.map(({ side, s }) => (
+            <tr key={side}>
+              <td>{side === 'R' ? 'Right Shift' : 'Left Shift'}</td>
+              <td className="muted">
+                {side === 'R' ? 'left-hand capitals, ! @ # $ %' : 'right-hand capitals, ^ & * ( ) _ +'}
+              </td>
+              <td>{(errorRate(s) * 100).toFixed(1)}%</td>
+              <td>{Math.round(avgLatency(s) ?? 0) || '-'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+export function Stats({
+  sessions,
+  keyStats,
+  bigramStats,
+  trigramStats,
+  transitionStats,
+  errorKinds,
+  shiftStats,
+  onReset,
+}: Props) {
   const sequences = [
     ...weakest(trigramStats, { minAttempts: 3, limit: 5 }),
     ...weakest(bigramStats, { minAttempts: 3, limit: 7 }),
@@ -61,7 +103,7 @@ export function Stats({ sessions, keyStats, bigramStats, trigramStats, transitio
   const best = sessions.reduce((m, s) => Math.max(m, s.wpm), 0)
 
   if (sessions.length === 0) {
-    return <p className="empty">No runs yet. Finish a run in Practice and your progress will show up here.</p>
+    return <p className="empty">No runs yet. Finish a lesson or a practice run and your progress will show up here.</p>
   }
 
   return (
@@ -97,7 +139,9 @@ export function Stats({ sessions, keyStats, bigramStats, trigramStats, transitio
         <WeakTable title="Weakest single keys" column="Key" items={weakest(keyStats, { minAttempts: 5, limit: 8 })} />
       </div>
 
-      <KeyboardHeatmap keyStats={keyStats} />
+      <ShiftCard shiftStats={shiftStats} />
+
+      <KeyboardHeatmap keyStats={keyStats} shiftStats={shiftStats} />
 
       <button
         className="danger"

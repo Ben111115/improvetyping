@@ -1,15 +1,15 @@
 import type { KeyStat, Keystroke, StatMap } from '../types'
-import { errorKind, transition } from './keyboard'
+import { errorKind, requiredShift, transition } from './keyboard'
 
 // Pauses longer than this are treated as breaks, not typing speed.
 const MAX_LATENCY_MS = 2000
 // Weight of older data each time a new session is merged in.
 export const DECAY = 0.95
 
-export function correctChars(target: string, typed: string): number {
+export function correctChars(target: string, typed: string, shiftMiss: number[] = []): number {
   let n = 0
   for (let i = 0; i < typed.length; i++) if (typed[i] === target[i]) n++
-  return n
+  return n - shiftMiss.length
 }
 
 export function wpm(chars: number, ms: number): number {
@@ -77,6 +77,17 @@ export function transitionStatsFrom(strokes: Keystroke[]): StatMap {
     if (k.prev === null) continue
     const t = transition(k.prev, k.expected)
     if (t) record(map, t, k)
+  }
+  return map
+}
+
+// Stats for shifted chars, keyed by the Shift key that should be used ('L' / 'R').
+export function shiftStatsFrom(strokes: Keystroke[]): StatMap {
+  const map: StatMap = {}
+  for (const k of strokes) {
+    if (k.shift === undefined) continue
+    const req = requiredShift(k.expected)
+    if (req) record(map, req, k)
   }
   return map
 }
@@ -178,5 +189,7 @@ export function drillTargets(keyStats: StatMap, bigramStats: StatMap, trigramSta
   const trigrams = weakest(trigramStats, { minAttempts: 3, limit: 2 })
   if (bigrams.length + trigrams.length < 3) return []
   const keys = weakest(keyStats, { minAttempts: 8, limit: 2, filter: isLetter })
-  return [...trigrams, ...bigrams, ...keys].map((w) => w.key)
+  // Digits and symbols are drilled as tokens mixed into the words.
+  const symbols = weakest(keyStats, { minAttempts: 6, limit: 2, filter: (k) => k !== ' ' && !isLetter(k) })
+  return [...trigrams, ...bigrams, ...keys, ...symbols].map((w) => w.key)
 }

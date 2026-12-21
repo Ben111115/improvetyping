@@ -1,4 +1,5 @@
 import type { CaseMode, Complexity, Language, Mode, Settings } from '../types'
+import { Segmented } from './Segmented'
 
 interface Props {
   settings: Settings
@@ -25,23 +26,39 @@ function Group<T extends string | number>({
   return (
     <div className="group">
       <span className="group-label">{label}</span>
-      <div className="seg">
-        {options.map((o) => (
-          <button
-            key={String(o.value)}
-            className={o.value === value ? 'active' : ''}
-            title={o.title}
-            onClick={() => onPick(o.value)}
-          >
-            {o.label}
-          </button>
-        ))}
-      </div>
+      <Segmented value={value} options={options} onChange={onPick} label={label} />
     </div>
   )
 }
 
-const modes: Opt<Mode>[] = [
+export function Switch({
+  label,
+  title,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string
+  title?: string
+  checked: boolean
+  disabled?: boolean
+  onChange: (v: boolean) => void
+}) {
+  return (
+    <label className="switch" title={title}>
+      <input
+        type="checkbox"
+        role="switch"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      {label}
+    </label>
+  )
+}
+
+const modes: Opt<Exclude<Mode, 'lesson'>>[] = [
   { value: 'words', label: 'Words' },
   { value: 'timed', label: 'Timed' },
   { value: 'weak', label: 'Weak spots', title: 'Drill words that contain your most error-prone letter sequences' },
@@ -70,7 +87,12 @@ export function SettingsPanel({ settings, onChange }: Props) {
 
   return (
     <div className="settings">
-      <Group label="Mode" value={settings.mode} options={modes} onPick={(v) => set('mode', v)} />
+      <Group
+        label="Mode"
+        value={settings.mode === 'lesson' ? 'words' : settings.mode}
+        options={modes}
+        onPick={(v) => set('mode', v)}
+      />
       {settings.mode === 'timed' ? (
         <Group
           label="Seconds"
@@ -95,25 +117,32 @@ export function SettingsPanel({ settings, onChange }: Props) {
       />
       <Group label="Case" value={settings.caseMode} options={cases} onPick={(v) => set('caseMode', v)} />
       <div className="group">
-        <span className="group-label">Accuracy</span>
+        <span className="group-label">Technique</span>
         <div className="toggles">
-          <label title="The cursor will not advance until you type the correct key">
-            <input
-              type="checkbox"
-              checked={settings.stopOnError}
-              onChange={(e) => set('stopOnError', e.target.checked)}
-            />
-            Stop on error
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={settings.allowBackspace}
-              disabled={settings.stopOnError}
-              onChange={(e) => set('allowBackspace', e.target.checked)}
-            />
-            Allow backspace
-          </label>
+          <Switch
+            label="Stop on error"
+            title="The cursor will not advance until you type the correct key"
+            checked={settings.stopOnError}
+            onChange={(v) => set('stopOnError', v)}
+          />
+          <Switch
+            label="Allow backspace"
+            checked={settings.allowBackspace}
+            disabled={settings.stopOnError}
+            onChange={(v) => set('allowBackspace', v)}
+          />
+          <Switch
+            label="Opposite Shift"
+            title="Capitals and symbols count as errors unless Shift is held with the other hand's pinky"
+            checked={settings.oppositeShift}
+            onChange={(v) => set('oppositeShift', v)}
+          />
+          <Switch
+            label="Keyboard guide"
+            title="Show the next key, its finger and which Shift to use"
+            checked={settings.showKeyboard}
+            onChange={(v) => set('showKeyboard', v)}
+          />
         </div>
       </div>
     </div>
