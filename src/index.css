@@ -1009,6 +1009,68 @@ h2 {
   align-self: start;
 }
 
+.pace {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pace-value {
+  min-width: 5.5rem;
+  text-align: center;
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.pace-value small {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--text-muted);
+}
+
+.pace-step {
+  width: 1.875rem;
+  height: 1.875rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--fill);
+  font-size: 1.125rem;
+  line-height: 1;
+  transition:
+    background-color 150ms ease,
+    transform 100ms ease-out;
+}
+
+.pace-step:hover {
+  background: var(--fill-strong);
+}
+
+.pace-step:active {
+  transform: scale(0.92);
+}
+
+.pace-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--fill);
+  overflow: hidden;
+}
+
+.pace-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+  transition: transform 600ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.goal-label {
+  margin-top: 0.5rem;
+}
+
 .hero-goal-note {
   max-width: 15rem;
   font-size: 0.75rem;
@@ -1114,6 +1176,13 @@ h2 {
 }
 
 .status.passed {
+  box-shadow: inset 0 0 0 1.5px var(--green);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5.5 10.5l3 3 6-7' fill='none' stroke='%2334c759' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 100% no-repeat;
+}
+
+/* Passed at the goal speed. */
+.status.mastered {
   box-shadow: none;
   background: var(--green)
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5.5 10.5l3 3 6-7' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
@@ -1247,6 +1316,8 @@ h2 {
     transform: none;
   }
   .seg-thumb.animate,
+  .pace-bar span,
+  .ring-fill,
   .switch input::after {
     transition: none;
   }

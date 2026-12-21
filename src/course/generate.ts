@@ -51,13 +51,17 @@ function letters(chars: string, pool: string[], count: number, rng: Rng): string
 }
 
 // Each sequence first on its own ("th th"), then in words that contain it.
-function ngrams(grams: string[], pool: string[], count: number, rng: Rng): string[] {
+// common: everyday words, preferred so drills use words worth getting fast at.
+function ngrams(grams: string[], common: string[], pool: string[], count: number, rng: Rng): string[] {
   const out: string[] = []
   const per = Math.max(3, Math.floor(count / grams.length))
   for (const g of shuffle(grams, rng)) {
-    const words = pool.filter((w) => w.includes(g))
+    const easy = common.filter((w) => w.includes(g))
+    const words = easy.length >= 3 ? easy : pool.filter((w) => w.includes(g))
     out.push(g, g)
-    out.push(...sample(words.length > 0 ? words : [g], per - 2, rng))
+    // With only a word or two to choose from, cycle through them instead of repeating one.
+    const picks = words.length >= 3 ? sample(words, per - 2, rng) : words.slice(0, per - 2)
+    out.push(...(picks.length > 0 ? picks : [g]))
   }
   return out.slice(0, Math.max(count, grams.length * 2))
 }
@@ -81,6 +85,38 @@ function digits(chars: string, count: number, rng: Rng): string[] {
 }
 
 const pad = (n: number) => String(n).padStart(2, '0')
+
+const digitsOf = (rng: Rng, n: number) => Array.from({ length: n }, () => int(rng, 10)).join('')
+
+function longNumber(rng: Rng): string {
+  switch (int(rng, 5)) {
+    case 0:
+      return `+49 ${1 + int(rng, 9)}${digitsOf(rng, 2)} ${digitsOf(rng, 4)} ${digitsOf(rng, 4)}`
+    case 1:
+      return `${digitsOf(rng, 4)} ${digitsOf(rng, 4)} ${digitsOf(rng, 4)} ${digitsOf(rng, 4)}`
+    case 2:
+      return `${1 + int(rng, 9)}${digitsOf(rng, 2)},${digitsOf(rng, 3)},${digitsOf(rng, 3)}`
+    case 3:
+      return `(${digitsOf(rng, 3)}) ${digitsOf(rng, 3)}-${digitsOf(rng, 4)}`
+    default:
+      return `${int(rng, 256)}.${int(rng, 256)}.${int(rng, 256)}.${int(rng, 256)}`
+  }
+}
+
+function money(rng: Rng): string {
+  switch (int(rng, 5)) {
+    case 0:
+      return `$${int(rng, 100)}.${pad(int(rng, 100))}`
+    case 1:
+      return `${1 + int(rng, 9)},${digitsOf(rng, 3)}.${pad(int(rng, 100))}`
+    case 2:
+      return `${rng() < 0.5 ? '-' : '+'}${int(rng, 20)}.${int(rng, 10)}%`
+    case 3:
+      return `${int(rng, 50)} x $${int(rng, 10)}.${pad(int(rng, 100))}`
+    default:
+      return `$${1 + int(rng, 999)}k`
+  }
+}
 
 function numberFormat(rng: Rng): string {
   switch (int(rng, 8)) {
@@ -123,6 +159,128 @@ function symbols(chars: string, pool: string[], count: number, rng: Rng): string
 }
 
 const SNIPPETS = {
+  acronyms: [
+    'NASA',
+    'HTML',
+    'CSS',
+    'USB',
+    'PDF',
+    'API',
+    'URL',
+    'JSON',
+    'SQL',
+    'CPU',
+    'GPU',
+    'RAM',
+    'FAQ',
+    'CEO',
+    'EU',
+    'USA',
+    'BMW',
+    'ADAC',
+    'GmbH',
+    'HTTP',
+    'DNS',
+    'VPN',
+    'ASAP',
+    'FYI',
+    'OK',
+    'TODO',
+    'README',
+    'UTC',
+    'ISO',
+    'DIN',
+  ],
+  camel: [
+    'getUserName',
+    'setValue',
+    'isReady',
+    'onClick',
+    'iPhone',
+    'JavaScript',
+    'TypeScript',
+    'GitHub',
+    'YouTube',
+    'maxLength',
+    'firstName',
+    'lastIndexOf',
+    'toUpperCase',
+    'parseInt',
+    'useState',
+    'HttpClient',
+    'UserService',
+    'readFile',
+    'eBay',
+    'PowerPoint',
+    'McDonald',
+    'LinkedIn',
+    'innerHTML',
+    'XMLHttpRequest',
+  ],
+  paths: [
+    '/usr/local/bin',
+    '~/.config/app',
+    './src/index.ts',
+    '../lib/utils.go',
+    'C:\\Users\\Public',
+    '/etc/hosts',
+    'https://example.com/docs',
+    'http://localhost:8080/api',
+    'www.wikipedia.org',
+    'src/components/App.tsx',
+    'https://github.com/org/repo/pull/42',
+    '~/Downloads/report_v2.pdf',
+    '/var/log/nginx/error.log',
+    '*.test.ts',
+  ],
+  web: [
+    'ada@mail.com',
+    'info@example.org',
+    'max.muster@firma.de',
+    '@user',
+    '@team_lead',
+    '#release',
+    '#2025',
+    'first.last+news@gmail.com',
+    'me@home.net',
+    '#todo',
+    '@claude',
+    'no-reply@shop.io',
+    'support@help.desk',
+  ],
+  code2: [
+    'const f = (a) => a?.b ?? [];',
+    'export default function App() {',
+    'items.map((x) => x * 2)',
+    'func (s *Server) Start() error {',
+    'List<String> names = new ArrayList<>();',
+    'if (!user) return null;',
+    'const { id, name } = props;',
+    '@Override public String toString() {',
+    'x := map[string]int{}',
+    'arr.filter((n) => n % 2 === 0);',
+    'try { run(); } catch (e) { log(e); }',
+    'type Point = { x: number; y: number }',
+    'await fetch(`/api/${id}`);',
+    'SELECT * FROM users WHERE id = 7;',
+  ],
+  shell: [
+    'git commit -m "fix: typo"',
+    'ls -la ~/',
+    'cd ../src && npm test',
+    'git push origin main',
+    'grep -rn "TODO" .',
+    'docker ps -a',
+    'kubectl get pods -n dev',
+    'mkdir -p out/img',
+    'cat log.txt | tail -20',
+    'echo $HOME',
+    'chmod +x run.sh',
+    'go test ./...',
+    'npm run build',
+    'curl -s https://api.io/v1 | jq .',
+    'export PATH=$PATH:~/bin',
+  ],
   brackets: [
     '(a)',
     '[1]',
@@ -208,9 +366,29 @@ function burst(pool: string[], count: number, rng: Rng): string[] {
   return out.slice(0, count)
 }
 
-function sentences(pool: string[], count: number, rng: Rng): string[] {
-  const words = sample(pool, count, rng).map((w) => (rng() < 0.06 ? numberFormat(rng) : w))
+function sentences(pool: string[], count: number, rng: Rng, numbers: boolean): string[] {
+  const words = sample(pool, count, rng).map((w) => (numbers && rng() < 0.15 ? numberFormat(rng) : w))
   return applyCase(words, 'sentence', rng)
+}
+
+// Words where consecutive letters always change hands: the fastest pattern there is.
+function alternating(pool: string[], count: number, rng: Rng): string[] {
+  const words = pool.filter((w) => {
+    if (w.length < 2) return false
+    for (let i = 1; i < w.length; i++) {
+      const a = keyPos(w[i - 1])
+      const b = keyPos(w[i])
+      if (!a || !b || a.hand === b.hand) return false
+    }
+    return true
+  })
+  return sample(words, count, rng)
+}
+
+function numbersInText(pool: string[], count: number, rng: Rng): string[] {
+  return Array.from({ length: count }, (_, i) =>
+    i % 3 === 2 ? String(rng() < 0.5 ? int(rng, 100) : int(rng, 10000)) : pick(pool, rng),
+  )
 }
 
 // Most frequent words by corpus rank.
@@ -350,7 +528,7 @@ export function lessonText(lesson: Lesson, language: Language, rng: Rng = Math.r
       words = letters(src.chars, pool, n, rng)
       break
     case 'ngrams':
-      words = ngrams(src.grams, pool, n, rng)
+      words = ngrams(src.grams, easy, pool, n, rng)
       break
     case 'oneHand':
       words = oneHand(src.hand, pool, n, rng)
@@ -363,8 +541,17 @@ export function lessonText(lesson: Lesson, language: Language, rng: Rng = Math.r
     case 'digits':
       words = digits(src.chars, n, rng)
       break
-    case 'numberFormats':
-      words = Array.from({ length: n }, (_, i) => (i % 2 === 0 ? numberFormat(rng) : pick(easy, rng)))
+    case 'numberFormats': {
+      const make = src.style === 'long' ? longNumber : src.style === 'money' ? money : numberFormat
+      words = Array.from({ length: n }, (_, i) => (i % 2 === 0 ? make(rng) : pick(easy, rng)))
+      break
+    }
+    case 'numbersInText':
+      words = numbersInText(easy, n, rng)
+      break
+    case 'alternate':
+      words = alternating(pool, n, rng)
+      if (new Set(words).size < 8) words = alternating(wordPool('mixed', ALL_TIERS), n, rng)
       break
     case 'symbols':
       words = symbols(src.chars, wordPool(lang, ['easy']), n, rng)
@@ -375,11 +562,13 @@ export function lessonText(lesson: Lesson, language: Language, rng: Rng = Math.r
     case 'burst':
       words = burst(wordPool(lang, ['easy']), n, rng)
       break
-    case 'commonWords':
-      words = sample(lang === 'de' ? COMMON_DE : lang === 'en' ? COMMON_EN : [...COMMON_EN, ...COMMON_DE], n, rng)
+    case 'commonWords': {
+      const l = src.lang ?? lang
+      words = sample(l === 'de' ? COMMON_DE : l === 'en' ? COMMON_EN : [...COMMON_EN, ...COMMON_DE], n, rng)
       break
+    }
     case 'sentences':
-      words = sentences(easy, n, rng)
+      words = sentences(easy, n, rng, src.numbers === true)
       break
   }
   return words.join(' ')
