@@ -2,10 +2,27 @@ import { ERROR_LABELS, type ErrorKind } from '../engine/keyboard'
 import { avgLatency, bigramStatsFrom, errorKindsFrom } from '../engine/metrics'
 import type { Keystroke, SessionRecord } from '../types'
 
+interface LessonOutcome {
+  goalWpm: number
+  accuracy: number
+  passed: boolean
+}
+
 interface Props {
   record: SessionRecord
   strokes: Keystroke[]
   best: number
+  lesson?: LessonOutcome
+  onNext?: () => void
+  onRetry?: () => void
+}
+
+// Accuracy is checked first: speed built on errors has to be unlearned later.
+function verdict(o: LessonOutcome, wpm: number, acc: number): string {
+  if (o.passed) return 'Passed. Both goals met.'
+  if (acc < o.accuracy)
+    return `Accuracy ${acc.toFixed(1)}% is below ${o.accuracy}%. Slow down until every key lands, the speed follows.`
+  return `Accurate, now ${Math.ceil(o.goalWpm - wpm)} wpm to go. Push the pace a little on the next run.`
 }
 
 const show = (s: string) => s.replace(/ /g, '␣')
@@ -23,7 +40,7 @@ function missedSequences(strokes: Keystroke[]) {
   return [...counts.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 8)
 }
 
-export function ResultCard({ record, strokes, best }: Props) {
+export function ResultCard({ record, strokes, best, lesson, onNext, onRetry }: Props) {
   const missed = missedSequences(strokes)
   const kinds = Object.entries(errorKindsFrom(strokes)).sort((a, b) => b[1] - a[1]) as [ErrorKind, number][]
   const slowPairs = Object.entries(bigramStatsFrom(strokes))
@@ -34,6 +51,21 @@ export function ResultCard({ record, strokes, best }: Props) {
 
   return (
     <div className="result">
+      {lesson && (
+        <div className={'verdict' + (lesson.passed ? ' pass' : '')}>
+          <span>{verdict(lesson, record.wpm, record.accuracy)}</span>
+          <div className="verdict-actions">
+            <button className="btn" onClick={onRetry}>
+              Again
+            </button>
+            {onNext && (
+              <button className="btn primary" onClick={onNext}>
+                Next lesson
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       <div className="result-main">
         <div className="big">
           <span className="num">{Math.round(record.wpm)}</span>
@@ -82,6 +114,11 @@ export function ResultCard({ record, strokes, best }: Props) {
       )}
       <p className="hint">
         Press <kbd>Tab</kbd> or <kbd>Esc</kbd> for a new run
+        {onNext && (
+          <>
+            , <kbd>Enter</kbd> for the next lesson
+          </>
+        )}
       </p>
     </div>
   )

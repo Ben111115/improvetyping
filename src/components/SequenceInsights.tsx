@@ -15,7 +15,7 @@ const EXAMPLES: Record<Transition, string> = {
   'same-finger': 'ed, rt, un, ce',
   repeat: 'll, ee, ss',
 }
-const KINDS: ErrorKind[] = ['swap', 'neighbor', 'case', 'other']
+const KINDS: ErrorKind[] = ['swap', 'neighbor', 'case', 'shift', 'other']
 
 function overall(map: StatMap) {
   let a = 0

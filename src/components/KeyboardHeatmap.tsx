@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { avgLatency, errorRate, globalAvgLatency } from '../engine/metrics'
 import type { KeyStat, StatMap } from '../types'
+import { Segmented } from './Segmented'
 
 // US QWERTY: [base, shifted]
 const ROWS: [string, string][][] = [
@@ -52,7 +53,7 @@ function describe(label: string, s: KeyStat | null): string {
   return `${label}: ${(errorRate(s) * 100).toFixed(1)}% errors, ${lat ? Math.round(lat) + ' ms' : 'n/a'}, ${Math.round(s.attempts)} presses`
 }
 
-export function KeyboardHeatmap({ keyStats }: { keyStats: StatMap }) {
+export function KeyboardHeatmap({ keyStats, shiftStats = {} }: { keyStats: StatMap; shiftStats?: StatMap }) {
   const [metric, setMetric] = useState<Metric>('errors')
   const g = globalAvgLatency(keyStats)
 
@@ -82,25 +83,46 @@ export function KeyboardHeatmap({ keyStats }: { keyStats: StatMap }) {
     )
   }
 
+  // Shift keys are coloured by capitals and symbols that needed them, wrong-hand Shift counting as an error.
+  const shiftCell = (side: 'L' | 'R') => {
+    const st = shiftStats[side]
+    const s = st && st.attempts >= 1 ? st : null
+    const label = side === 'L' ? 'Left Shift' : 'Right Shift'
+    return (
+      <div
+        key={side}
+        className={'kb-key kb-shift-key' + (s ? '' : ' nodata')}
+        style={s ? heatStyle(weakness(s, metric, g)) : undefined}
+        title={describe(label, s)}
+      >
+        <span className="kb-main">shift</span>
+      </div>
+    )
+  }
+
   const space = combine(keyStats, [' '])
 
   return (
     <div className="heatmap">
       <div className="heatmap-head">
         <h3>Keyboard</h3>
-        <div className="seg small">
-          <button className={metric === 'errors' ? 'active' : ''} onClick={() => setMetric('errors')}>
-            Error rate
-          </button>
-          <button className={metric === 'speed' ? 'active' : ''} onClick={() => setMetric('speed')}>
-            Slowness
-          </button>
-        </div>
+        <Segmented
+          small
+          label="Metric"
+          value={metric}
+          onChange={setMetric}
+          options={[
+            { value: 'errors', label: 'Error rate' },
+            { value: 'speed', label: 'Slowness' },
+          ]}
+        />
       </div>
       <div className="kb">
         {ROWS.map((row, i) => (
-          <div className="kb-row" key={i} style={{ paddingLeft: `${ROW_INDENT[i] * 3}rem` }}>
+          <div className="kb-row" key={i} style={{ paddingLeft: i === 3 ? 0 : `${ROW_INDENT[i] * 3}rem` }}>
+            {i === 3 && shiftCell('L')}
             {row.map(([b, s]) => keyCell(b, s))}
+            {i === 3 && shiftCell('R')}
           </div>
         ))}
         <div className="kb-row" style={{ paddingLeft: '11rem' }}>

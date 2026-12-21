@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { lessonText } from '../course/generate'
+import { goalWpm, passes, type Lesson } from '../course/lessons'
 import { generateText } from '../engine/generator'
+import type { ShiftState } from '../engine/keyboard'
 import { accuracy, correctChars, drillTargets, wpm } from '../engine/metrics'
 import {
   backspace,
@@ -11,6 +14,7 @@ import {
   type SessionState,
 } from '../engine/session'
 import type { Keystroke, SessionRecord, Settings, StatMap } from '../types'
+import { KeyboardGuide } from './KeyboardGuide'
 import { ResultCard } from './ResultCard'
 import { TypingArea } from './TypingArea'
 
@@ -21,6 +25,10 @@ interface Props {
   trigramStats: StatMap
   best: number
   onComplete: (record: SessionRecord, strokes: Keystroke[]) => void
+  lesson?: Lesson
+  goal?: number
+  // Called from the result screen when a lesson was passed.
+  onNext?: () => void
 }
 
 interface Run {
@@ -36,21 +44,29 @@ interface Result {
 
 const TIMED_CHUNK = 60
 
-function makeRun(settings: Settings, keyStats: StatMap, bigramStats: StatMap, trigramStats: StatMap): Run {
+function makeRun(
+  settings: Settings,
+  keyStats: StatMap,
+  bigramStats: StatMap,
+  trigramStats: StatMap,
+  lesson?: Lesson,
+): Run {
+  if (lesson) return { targets: [], session: createSession(lessonText(lesson, settings.language)) }
   const targets = settings.mode === 'weak' ? drillTargets(keyStats, bigramStats, trigramStats) : []
   const count = settings.mode === 'timed' ? TIMED_CHUNK : settings.wordCount
   return { targets, session: createSession(generateText(settings, count, Math.random, targets)) }
 }
 
-function toRecord(s: SessionState, settings: Settings): SessionRecord {
+function toRecord(s: SessionState, settings: Settings, lesson?: Lesson): SessionRecord {
   const ms = (s.endTime ?? 0) - (s.startTime ?? 0)
   return {
     date: Date.now(),
-    mode: settings.mode,
+    mode: lesson ? 'lesson' : settings.mode,
+    lessonId: lesson?.id,
     language: settings.language,
     complexity: settings.complexity,
     caseMode: settings.caseMode,
-    wpm: wpm(correctChars(s.target, s.typed), ms),
+    wpm: wpm(correctChars(s.target, s.typed, s.shiftMiss), ms),
     rawWpm: wpm(s.typed.length, ms),
     accuracy: accuracy(s.strokes),
     chars: s.typed.length,
@@ -59,18 +75,35 @@ function toRecord(s: SessionState, settings: Settings): SessionRecord {
   }
 }
 
-export function Practice({ settings, keyStats, bigramStats, trigramStats, best, onComplete }: Props) {
-  const [run, setRun] = useState(() => makeRun(settings, keyStats, bigramStats, trigramStats))
+export function Practice({
+  settings,
+  keyStats,
+  bigramStats,
+  trigramStats,
+  best,
+  onComplete,
+  lesson,
+  goal = 40,
+  onNext,
+}: Props) {
+  const [run, setRun] = useState(() => makeRun(settings, keyStats, bigramStats, trigramStats, lesson))
   const [result, setResult] = useState<Result | null>(null)
   const [now, setNow] = useState(() => performance.now())
+  const [held, setHeld] = useState<ShiftState>('none')
   const { session } = run
   // Mirror of the latest session so several chars from one input event chain correctly.
   const sessionRef = useRef(session)
-  const opts = { stopOnError: settings.stopOnError, allowBackspace: settings.allowBackspace }
+  const opts = {
+    stopOnError: settings.stopOnError,
+    allowBackspace: settings.allowBackspace,
+    oppositeShift: settings.oppositeShift || lesson?.forceShift === true,
+  }
+  const timed = !lesson && settings.mode === 'timed'
+  const wordTarget = lesson ? session.target.split(' ').length : settings.wordCount
   const running = session.startTime !== null && !isFinished(session)
 
   const restart = () => {
-    const r = makeRun(settings, keyStats, bigramStats, trigramStats)
+    const r = makeRun(settings, keyStats, bigramStats, trigramStats, lesson)
     sessionRef.current = r.session
     setRun(r)
     setResult(null)
@@ -82,16 +115,16 @@ export function Practice({ settings, keyStats, bigramStats, trigramStats, best, 
     sessionRef.current = next
     setRun((r) => ({ ...r, session: next }))
     if (isFinished(next) && !isFinished(prev)) {
-      const record = toRecord(next, settings)
+      const record = toRecord(next, settings, lesson)
       setResult({ record, strokes: next.strokes, best })
       onComplete(record, next.strokes)
     }
   }
 
-  const onChar = (ch: string) => {
+  const onChar = (ch: string, shift: ShiftState) => {
     if (result) return
-    let next = typeChar(sessionRef.current, ch, performance.now(), opts)
-    if (settings.mode === 'timed' && next.target.length - next.typed.length < 120) {
+    let next = typeChar(sessionRef.current, ch, performance.now(), opts, shift)
+    if (timed && next.target.length - next.typed.length < 120) {
       next = extendTarget(next, generateText(settings, TIMED_CHUNK))
     }
     update(next)
@@ -111,31 +144,40 @@ export function Practice({ settings, keyStats, bigramStats, trigramStats, best, 
   const timeLimit = settings.duration * 1000
 
   useEffect(() => {
-    if (settings.mode === 'timed' && running && elapsed >= timeLimit) {
+    if (timed && running && elapsed >= timeLimit) {
       update(finish(sessionRef.current, (session.startTime ?? 0) + timeLimit))
     }
   })
+
+  const target = lesson ? goalWpm(lesson, goal) : null
+  const passed =
+    result !== null && lesson !== undefined && passes(lesson, goal, result.record.wpm, result.record.accuracy)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Tab' || e.key === 'Escape') {
         e.preventDefault()
         restart()
+      } else if (e.key === 'Enter' && result && passed && onNext) {
+        e.preventDefault()
+        onNext()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  const liveWpm = running ? wpm(correctChars(session.target, session.typed), elapsed) : 0
+  const liveWpm = running ? wpm(correctChars(session.target, session.typed, session.shiftMiss), elapsed) : 0
   const liveAcc = accuracy(session.strokes)
-  const timeShown =
-    settings.mode === 'timed' ? Math.max(0, Math.ceil((timeLimit - elapsed) / 1000)) : Math.floor(elapsed / 1000)
+  const nextChar = session.target[session.typed.length] ?? null
+  const lastStroke = session.strokes[session.strokes.length - 1]
+  const shiftWarn = lastStroke && !lastStroke.correct && lastStroke.typed === lastStroke.expected
+  const timeShown = timed ? Math.max(0, Math.ceil((timeLimit - elapsed) / 1000)) : Math.floor(elapsed / 1000)
   const wordsDone = session.typed.split(' ').length - (session.typed.length === 0 ? 1 : 0)
 
   return (
     <div className="practice">
-      {settings.mode === 'weak' && (
+      {!lesson && settings.mode === 'weak' && (
         <div className="drill-info">
           {run.targets.length > 0 ? (
             <>
@@ -154,7 +196,14 @@ export function Practice({ settings, keyStats, bigramStats, trigramStats, best, 
       )}
 
       {result ? (
-        <ResultCard record={result.record} strokes={result.strokes} best={result.best} />
+        <ResultCard
+          record={result.record}
+          strokes={result.strokes}
+          best={result.best}
+          lesson={lesson && target !== null ? { goalWpm: target, accuracy: lesson.accuracy, passed } : undefined}
+          onNext={passed ? onNext : undefined}
+          onRetry={restart}
+        />
       ) : (
         <>
           <div className="live">
@@ -167,16 +216,23 @@ export function Practice({ settings, keyStats, bigramStats, trigramStats, best, 
             <span>
               <b>{timeShown}</b>s
             </span>
-            {settings.mode !== 'timed' && (
+            {!timed && (
               <span>
-                <b>{wordsDone}</b>/{settings.wordCount}
+                <b>{wordsDone}</b>/{wordTarget}
               </span>
             )}
           </div>
-          <TypingArea session={session} onChar={onChar} onBackspace={onBackspace} disabled={false} />
-          <p className="hint">
-            {session.startTime === null ? 'Start typing to begin. ' : ''}
-            <kbd>Tab</kbd> / <kbd>Esc</kbd> new text
+          <TypingArea session={session} onChar={onChar} onBackspace={onBackspace} onShift={setHeld} disabled={false} />
+          {settings.showKeyboard && <KeyboardGuide next={nextChar} held={held} />}
+          <p className={'hint' + (shiftWarn ? ' warn' : '')} aria-live="polite">
+            {shiftWarn ? (
+              <>Right key, wrong Shift. Hold Shift with the pinky of the other hand.</>
+            ) : (
+              <>
+                {session.startTime === null ? 'Start typing to begin. ' : ''}
+                <kbd>Tab</kbd> / <kbd>Esc</kbd> new text
+              </>
+            )}
           </p>
         </>
       )}

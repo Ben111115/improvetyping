@@ -1,4 +1,4 @@
-export type Mode = 'words' | 'timed' | 'weak'
+export type Mode = 'words' | 'timed' | 'weak' | 'lesson'
 export type Language = 'en' | 'de' | 'mixed'
 export type Complexity = 'easy' | 'medium' | 'hard' | 'expert'
 export type CaseMode = 'lower' | 'capitalized' | 'upper' | 'mixed' | 'sentence'
@@ -12,6 +12,9 @@ export interface Settings {
   caseMode: CaseMode
   stopOnError: boolean
   allowBackspace: boolean
+  // Count a capital/symbol typed with the same-hand Shift as an error.
+  oppositeShift: boolean
+  showKeyboard: boolean
 }
 
 export interface Keystroke {
@@ -24,6 +27,8 @@ export interface Keystroke {
   prev: string | null
   prev2: string | null
   next: string | null
+  // Shift keys held for this keystroke; absent when unknown.
+  shift?: 'L' | 'R' | 'both' | 'none'
 }
 
 export interface KeyStat {
@@ -47,6 +52,7 @@ export interface SessionRecord {
   chars: number
   errors: number
   durationSec: number
+  lessonId?: string
 }
 
 export type Rng = () => number

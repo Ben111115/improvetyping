@@ -1,3 +1,4 @@
+import { emptyCourse, type CourseProgress } from '../course/lessons'
 import type { Counts } from '../engine/metrics'
 import type { SessionRecord, Settings, StatMap } from '../types'
 
@@ -13,6 +14,9 @@ export interface StoredData {
   trigramStats: StatMap
   transitionStats: StatMap
   errorKinds: Counts
+  // keyed by the Shift key that should have been used ('L' / 'R')
+  shiftStats: StatMap
+  course: CourseProgress
 }
 
 export const defaultSettings: Settings = {
@@ -24,6 +28,8 @@ export const defaultSettings: Settings = {
   caseMode: 'lower',
   stopOnError: false,
   allowBackspace: true,
+  oppositeShift: true,
+  showKeyboard: true,
 }
 
 export function emptyData(): StoredData {
@@ -36,6 +42,8 @@ export function emptyData(): StoredData {
     trigramStats: {},
     transitionStats: {},
     errorKinds: {},
+    shiftStats: {},
+    course: emptyCourse(),
   }
 }
 
@@ -49,6 +57,7 @@ export function load(): StoredData {
       ...emptyData(),
       ...parsed,
       settings: { ...defaultSettings, ...parsed.settings },
+      course: { ...emptyCourse(), ...parsed.course },
     } as StoredData
   } catch {
     return emptyData()

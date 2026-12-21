@@ -21,7 +21,8 @@ function tiersFor(c: Complexity): Tier[] {
 
 export function wordPool(lang: Language, tiers: Tier[]): string[] {
   const langs = lang === 'mixed' ? [en, de] : lang === 'en' ? [en] : [de]
-  return langs.flatMap((l) => tiers.flatMap((t) => l[t]))
+  // The sharp s is not on the keyboard mapping.
+  return langs.flatMap((l) => tiers.flatMap((t) => l[t])).filter((w) => !w.includes('ß'))
 }
 
 const PUNCT_AFTER = [',', '.', ';', ':', '!', '?']
@@ -54,6 +55,7 @@ function decorateExpert(words: string[], rng: Rng): string[] {
       return a + w + b
     }
     if (r < 0.4) return w + '-' + pick(['based', 'free', 'like', 'up', 'in'], rng)
+    if (r < 0.44) return pick(['#', '@', '$', '&', '*', '+', '='], rng) + w
     return w
   })
 }
@@ -101,6 +103,17 @@ function sampleWords(pool: string[], count: number, rng: Rng, targets?: string[]
   return out
 }
 
+// Wraps a word with a weak digit or symbol, e.g. "data)" or "x+5".
+export function symbolToken(sym: string, word: string, rng: Rng): string {
+  if (/\d/.test(sym)) return randomNumber(rng).replace(/\d/, sym)
+  const r = rng()
+  if (r < 0.4) return word + sym
+  if (r < 0.7) return sym + word
+  return word + sym + String(Math.floor(rng() * 10))
+}
+
+const isLetter = (t: string) => /^\p{L}+$/u.test(t)
+
 export function generateText(settings: Settings, count: number, rng: Rng = Math.random, targets?: string[]): string {
   const useTargets = settings.mode === 'weak' && targets && targets.length > 0
   // Weak-key drills draw from every tier so there are enough words containing the targets.
@@ -109,5 +122,9 @@ export function generateText(settings: Settings, count: number, rng: Rng = Math.
   let words = sampleWords(pool, count, rng, useTargets ? targets : undefined)
   if (settings.complexity === 'expert') words = decorateExpert(words, rng)
   words = applyCase(words, settings.caseMode, rng)
+  const symbols = useTargets ? targets.filter((t) => !isLetter(t)) : []
+  if (symbols.length > 0) {
+    words = words.map((w, i) => (i % 3 === 1 ? symbolToken(pick(symbols, rng), w, rng) : w))
+  }
   return words.join(' ')
 }
