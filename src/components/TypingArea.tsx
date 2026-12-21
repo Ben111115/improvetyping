@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ShiftState } from '../engine/keyboard'
 import type { SessionState } from '../engine/session'
 
@@ -17,9 +17,11 @@ function shiftState(held: { L: boolean; R: boolean }): ShiftState {
 
 export function TypingArea({ session, onChar, onBackspace, onShift, disabled }: Props) {
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  const cursorRef = useRef<HTMLSpanElement>(null)
+  const innerRef = useRef<HTMLDivElement>(null)
+  const caretRef = useRef<HTMLSpanElement>(null)
+  const caretPos = useRef({ x: 0, y: 0 })
+  const idleTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const [focused, setFocused] = useState(true)
-  const [offset, setOffset] = useState(0)
   const handlers = useRef({ onChar, onBackspace, onShift })
   useLayoutEffect(() => {
     handlers.current = { onChar, onBackspace, onShift }
@@ -80,31 +82,42 @@ export function TypingArea({ session, onChar, onBackspace, onShift, disabled }: 
     if (!disabled) inputRef.current?.focus()
   }, [disabled, session.target])
 
-  // Scroll so the cursor's line is always the second visible line.
-  useLayoutEffect(() => {
-    const c = cursorRef.current
-    if (!c) return
-    const lineHeight = c.offsetHeight || 1
-    setOffset(Math.max(0, c.offsetTop - lineHeight))
-  }, [session.typed.length, session.target])
-
   const { target, typed, blocked, shiftMiss } = session
   const pos = typed.length
-  const missed = new Set(shiftMiss)
+  const words = splitWords(target)
 
-  const chars = []
-  for (let i = 0; i < target.length; i++) {
-    const exp = target[i]
-    let cls = 'ch pending'
-    if (i < pos) cls = missed.has(i) ? 'ch shift-miss' : typed[i] === exp ? 'ch correct' : 'ch wrong'
-    else if (i === pos) cls = blocked ? 'ch cursor blocked' : 'ch cursor'
-    const shown = exp === ' ' && i < pos && typed[i] !== exp ? '·' : exp
-    chars.push(
-      <span key={i} ref={i === pos ? cursorRef : undefined} className={cls + (exp === ' ' ? ' space' : '')}>
-        {shown}
-      </span>,
-    )
-  }
+  // Caret and line scroll are written straight to the DOM after layout:
+  // no extra React render per keystroke, and CSS transitions retarget from
+  // the current on-screen position when keys come faster than they finish.
+  useLayoutEffect(() => {
+    const inner = innerRef.current
+    const caret = caretRef.current
+    if (!inner || !caret) return
+    const ch = inner.querySelector<HTMLElement>(`[data-i="${pos}"]`)
+    const last = inner.querySelector<HTMLElement>(`[data-i="${target.length - 1}"]`)
+    // Work in whole lines: a char's offsetTop is its glyph box, which sits
+    // inside the taller line box, so round down to the line it belongs to.
+    const lineHeight = parseFloat(getComputedStyle(inner).lineHeight) || 1
+    const ref = ch ?? last
+    // At the very end the caret sits after the last char.
+    const x = ch ? ch.offsetLeft : last ? last.offsetLeft + last.offsetWidth : 0
+    const line = ref ? Math.floor((ref.offsetTop + 1) / lineHeight) : 0
+    const y = line * lineHeight
+    const lineChanged = y !== caretPos.current.y
+    // Jump instead of sliding diagonally across the text when wrapping to a new line.
+    caret.style.transition = lineChanged ? 'none' : ''
+    caret.style.transform = `translate(${x}px, ${y}px)`
+    caretPos.current = { x, y }
+    // Keep the caret on the second visible line.
+    inner.style.transform = `translateY(${-Math.max(0, line - 1) * lineHeight}px)`
+
+    // Solid while typing, blinking only once idle.
+    caret.classList.add('typing')
+    clearTimeout(idleTimer.current)
+    idleTimer.current = setTimeout(() => caret.classList.remove('typing'), 600)
+  }, [pos, target])
+
+  useEffect(() => () => clearTimeout(idleTimer.current), [])
 
   return (
     <div className={'typing-area' + (focused ? '' : ' unfocused')} onClick={() => inputRef.current?.focus()}>
@@ -121,11 +134,81 @@ export function TypingArea({ session, onChar, onBackspace, onShift, disabled }: 
         aria-label="Typing input"
       />
       <div className="text-window">
-        <div className="text-inner" style={{ transform: `translateY(-${offset}px)` }}>
-          {chars}
+        <div className="text-inner" ref={innerRef}>
+          <span className={'caret' + (blocked ? ' blocked' : '')} ref={caretRef} aria-hidden />
+          {words.map(({ text, start }) => (
+            <Word
+              key={start}
+              text={text}
+              start={start}
+              marks={marks(text, start, typed, shiftMiss)}
+              cursor={pos >= start && pos < start + text.length ? pos - start : -1}
+              blocked={blocked && pos >= start && pos < start + text.length}
+            />
+          ))}
         </div>
       </div>
       {!focused && !disabled && <div className="focus-hint">Click here to focus</div>}
     </div>
   )
 }
+
+// Word plus its trailing space, with its offset in the full text.
+function splitWords(text: string): { text: string; start: number }[] {
+  const out: { text: string; start: number }[] = []
+  const re = /\S*\s?/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(text)) && m[0] !== '') out.push({ text: m[0], start: m.index })
+  return out
+}
+
+// One letter per char: c correct, w wrong, m wrong Shift, p pending.
+// A plain string so memo can compare words cheaply.
+function marks(text: string, start: number, typed: string, shiftMiss: number[]): string {
+  if (start >= typed.length) return ''
+  let out = ''
+  for (let i = 0; i < text.length; i++) {
+    const j = start + i
+    if (j >= typed.length) out += 'p'
+    else if (shiftMiss.includes(j)) out += 'm'
+    else out += typed[j] === text[i] ? 'c' : 'w'
+  }
+  return out
+}
+
+const CLASS: Record<string, string> = { c: 'ch correct', w: 'ch wrong', m: 'ch shift-miss', p: 'ch pending' }
+
+// Memoised so a keystroke only re-renders the word under the caret, not the whole text.
+const Word = memo(function Word({
+  text,
+  start,
+  marks,
+  cursor,
+  blocked,
+}: {
+  text: string
+  start: number
+  marks: string
+  cursor: number
+  blocked: boolean
+}) {
+  return (
+    <span className="word">
+      {[...text].map((exp, i) => {
+        const m = marks[i] ?? 'p'
+        let cls = CLASS[m]
+        if (i === cursor) cls = blocked ? 'ch cursor blocked' : 'ch cursor'
+        return (
+          <span
+            key={i}
+            data-i={start + i}
+            className={cls}
+            title={m === 'm' ? 'Use the Shift key on the other hand' : undefined}
+          >
+            {exp === ' ' && m === 'w' ? '·' : exp}
+          </span>
+        )
+      })}
+    </span>
+  )
+})

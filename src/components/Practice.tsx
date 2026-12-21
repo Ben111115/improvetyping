@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { lessonText } from '../course/generate'
 import { goalWpm, passes, type Lesson } from '../course/lessons'
 import { generateText } from '../engine/generator'
@@ -15,6 +15,7 @@ import {
 } from '../engine/session'
 import type { Keystroke, SessionRecord, Settings, StatMap } from '../types'
 import { KeyboardGuide } from './KeyboardGuide'
+import { LiveStats } from './LiveStats'
 import { ResultCard } from './ResultCard'
 import { TypingArea } from './TypingArea'
 
@@ -88,7 +89,6 @@ export function Practice({
 }: Props) {
   const [run, setRun] = useState(() => makeRun(settings, keyStats, bigramStats, trigramStats, lesson))
   const [result, setResult] = useState<Result | null>(null)
-  const [now, setNow] = useState(() => performance.now())
   const [held, setHeld] = useState<ShiftState>('none')
   const { session } = run
   // Mirror of the latest session so several chars from one input event chain correctly.
@@ -134,20 +134,22 @@ export function Practice({
     if (!result) update(backspace(sessionRef.current, opts))
   }
 
-  useEffect(() => {
-    if (!running) return
-    const id = setInterval(() => setNow(performance.now()), 200)
-    return () => clearInterval(id)
-  }, [running])
-
-  const elapsed = running ? Math.max(0, now - (session.startTime ?? now)) : 0
   const timeLimit = settings.duration * 1000
 
-  useEffect(() => {
-    if (timed && running && elapsed >= timeLimit) {
-      update(finish(sessionRef.current, (session.startTime ?? 0) + timeLimit))
-    }
+  // Ends a timed run exactly at the limit, without polling the clock.
+  const updateRef = useRef(update)
+  useLayoutEffect(() => {
+    updateRef.current = update
   })
+  useEffect(() => {
+    if (!timed || !running || session.startTime === null) return
+    const end = session.startTime + timeLimit
+    const id = setTimeout(
+      () => updateRef.current(finish(sessionRef.current, end)),
+      Math.max(0, end - performance.now()),
+    )
+    return () => clearTimeout(id)
+  }, [timed, running, session.startTime, timeLimit])
 
   const target = lesson ? goalWpm(lesson, goal) : null
   const passed =
@@ -158,21 +160,20 @@ export function Practice({
       if (e.key === 'Tab' || e.key === 'Escape') {
         e.preventDefault()
         restart()
-      } else if (e.key === 'Enter' && result && passed && onNext) {
+      } else if (e.key === 'Enter' && result && !(e.target instanceof HTMLButtonElement)) {
+        // Enter always moves on: next lesson once passed, otherwise another run.
         e.preventDefault()
-        onNext()
+        if (passed && onNext) onNext()
+        else restart()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  const liveWpm = running ? wpm(correctChars(session.target, session.typed, session.shiftMiss), elapsed) : 0
-  const liveAcc = accuracy(session.strokes)
   const nextChar = session.target[session.typed.length] ?? null
   const lastStroke = session.strokes[session.strokes.length - 1]
   const shiftWarn = lastStroke && !lastStroke.correct && lastStroke.typed === lastStroke.expected
-  const timeShown = timed ? Math.max(0, Math.ceil((timeLimit - elapsed) / 1000)) : Math.floor(elapsed / 1000)
   const wordsDone = session.typed.split(' ').length - (session.typed.length === 0 ? 1 : 0)
 
   return (
@@ -206,22 +207,12 @@ export function Practice({
         />
       ) : (
         <>
-          <div className="live">
-            <span>
-              <b>{Math.round(liveWpm)}</b> wpm
-            </span>
-            <span>
-              <b>{liveAcc.toFixed(0)}%</b> acc
-            </span>
-            <span>
-              <b>{timeShown}</b>s
-            </span>
-            {!timed && (
-              <span>
-                <b>{wordsDone}</b>/{wordTarget}
-              </span>
-            )}
-          </div>
+          <LiveStats
+            session={session}
+            timeLimitMs={timed ? timeLimit : null}
+            wordsDone={wordsDone}
+            wordTarget={timed ? null : wordTarget}
+          />
           <TypingArea session={session} onChar={onChar} onBackspace={onBackspace} onShift={setHeld} disabled={false} />
           {settings.showKeyboard && <KeyboardGuide next={nextChar} held={held} />}
           <p className={'hint' + (shiftWarn ? ' warn' : '')} aria-live="polite">
