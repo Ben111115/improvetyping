@@ -1,5 +1,6 @@
 import { emptyCourse, migrateCourse, type CourseProgress } from '../course/lessons'
 import type { Counts } from '../engine/metrics'
+import { LAYOUTS } from '../engine/keyboard'
 import { emptyRewards, type Rewards } from '../game/rewards'
 import type { SessionRecord, Settings, StatMap } from '../types'
 
@@ -60,7 +61,7 @@ export function load(): StoredData {
     return {
       ...emptyData(),
       ...parsed,
-      settings: { ...defaultSettings, ...parsed.settings },
+      settings: validSettings({ ...defaultSettings, ...parsed.settings }),
       rewards: migrateRewards(parsed),
       course: migrateCourse(
         parsed.course,
@@ -70,6 +71,11 @@ export function load(): StoredData {
   } catch {
     return emptyData()
   }
+}
+
+// Stored data is edited by hand sometimes; an unknown layout would break every key lookup.
+function validSettings(s: Settings): Settings {
+  return s.layout in LAYOUTS ? s : { ...s, layout: defaultSettings.layout }
 }
 
 // Rewards were added later; the first game only kept a best score.
