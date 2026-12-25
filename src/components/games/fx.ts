@@ -25,14 +25,26 @@ interface Ring {
   color: string
 }
 
-interface Beam {
-  x1: number
-  y1: number
-  x2: number
-  y2: number
+type Point = { x: number; y: number }
+
+// A homing shot: leaves the barrel with a little sideways kick, then steers
+// into its target, so fast typing reads as a volley of curved tracers.
+interface Bolt {
+  x: number
+  y: number
+  vx: number
+  vy: number
+  aim: () => Point | null
+  last: Point
+  trail: Point[]
   life: number
   color: string
+  ghost?: string
+  onHit?: (at: Point) => void
 }
+
+const BOLT_SPEED = 2400
+const TRAIL = 6
 
 interface Streak {
   x: number
@@ -56,7 +68,7 @@ export class Fx {
   private ctx: CanvasRenderingContext2D
   private particles: Particle[] = []
   private rings: Ring[] = []
-  private beams: Beam[] = []
+  private bolts: Bolt[] = []
   private streaks: Streak[] = []
   private raf = 0
   private last = 0
@@ -177,10 +189,134 @@ export class Fx {
     this.wake()
   }
 
-  beam(x1: number, y1: number, x2: number, y2: number, color: string) {
-    if (this.reduced) return
-    this.beams.push({ x1, y1, x2, y2, life: 0, color })
+  // Fire from (x, y) at a moving target. ghost keeps drawing a word at the
+  // target until impact, for a word already gone from the DOM.
+  shoot(
+    x: number,
+    y: number,
+    aim: () => Point | null,
+    color: string,
+    opts: { ghost?: string; onHit?: (at: Point) => void } = {},
+  ) {
+    const first = aim()
+    if (!first) return
+    if (this.reduced) {
+      opts.onHit?.(first)
+      return
+    }
+    const a = Math.atan2(first.y - y, first.x - x) + (Math.random() - 0.5) * 0.9
+    this.bolts.push({
+      x,
+      y,
+      vx: Math.cos(a) * BOLT_SPEED * 0.7,
+      vy: Math.sin(a) * BOLT_SPEED * 0.7,
+      aim,
+      last: first,
+      trail: [],
+      life: 0,
+      color,
+      ...opts,
+    })
+    // Muzzle flash: a tight ring and a few sparks along the barrel.
+    this.ring(x, y, color, 14)
+    const dir = Math.atan2(first.y - y, first.x - x)
+    for (let i = 0; i < 5; i++) {
+      const s = dir + (Math.random() - 0.5) * 0.8
+      const sp = 200 + Math.random() * 200
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(s) * sp,
+        vy: Math.sin(s) * sp,
+        life: 0,
+        max: 0.18,
+        size: 1.6,
+        color: '#fff',
+      })
+    }
     this.wake()
+  }
+
+  private impact(b: Bolt) {
+    for (let i = 0; i < 7; i++) {
+      const a = Math.atan2(b.vy, b.vx) + Math.PI + (Math.random() - 0.5) * 2
+      const sp = 120 + Math.random() * 220
+      this.particles.push({
+        x: b.x,
+        y: b.y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life: 0,
+        max: 0.25 + Math.random() * 0.2,
+        size: 1.5 + Math.random() * 1.5,
+        color: b.color,
+      })
+    }
+    this.ring(b.x, b.y, b.color, 18)
+    b.onHit?.({ x: b.x, y: b.y })
+  }
+
+  private drawBolts(dt: number) {
+    const c = this.ctx
+    const hit: Bolt[] = []
+    this.bolts = this.bolts.filter((b) => {
+      b.life += dt
+      b.last = b.aim() ?? b.last
+      const dx = b.last.x - b.x
+      const dy = b.last.y - b.y
+      const dist = Math.hypot(dx, dy)
+      if (dist < BOLT_SPEED * dt + 8 || b.life > 0.5) {
+        b.x = b.last.x
+        b.y = b.last.y
+        hit.push(b)
+        return false
+      }
+      // Steer toward the target; the turn rate grows so no shot can orbit.
+      const k = Math.min(1, dt * (14 + b.life * 60))
+      b.vx += ((dx / dist) * BOLT_SPEED - b.vx) * k
+      b.vy += ((dy / dist) * BOLT_SPEED - b.vy) * k
+      b.trail.push({ x: b.x, y: b.y })
+      if (b.trail.length > TRAIL) b.trail.shift()
+      b.x += b.vx * dt
+      b.y += b.vy * dt
+      return true
+    })
+    for (const b of hit) this.impact(b)
+
+    c.save()
+    c.globalCompositeOperation = 'lighter'
+    c.lineCap = 'round'
+    for (const b of this.bolts) {
+      if (b.ghost) {
+        c.globalAlpha = 0.9
+        c.fillStyle = b.color
+        c.font = '600 17px ui-monospace, "SF Mono", Menlo, monospace'
+        c.textAlign = 'center'
+        c.textBaseline = 'middle'
+        c.fillText(b.ghost, b.last.x, b.last.y)
+      }
+      // Tapered comet tail: older segments thinner and fainter.
+      const pts = [...b.trail, { x: b.x, y: b.y }]
+      c.shadowColor = b.color
+      c.shadowBlur = 14
+      for (let i = 1; i < pts.length; i++) {
+        const t = i / (pts.length - 1)
+        c.globalAlpha = t * 0.9
+        c.strokeStyle = b.color
+        c.lineWidth = 1 + t * 5
+        c.beginPath()
+        c.moveTo(pts[i - 1].x, pts[i - 1].y)
+        c.lineTo(pts[i].x, pts[i].y)
+        c.stroke()
+      }
+      // Hot white core at the head.
+      c.globalAlpha = 1
+      c.fillStyle = '#fff'
+      c.beginPath()
+      c.arc(b.x, b.y, 3.2, 0, Math.PI * 2)
+      c.fill()
+    }
+    c.restore()
   }
 
   private wake() {
@@ -210,21 +346,7 @@ export class Fx {
       c.stroke()
     }
 
-    this.beams = this.beams.filter((b) => (b.life += dt) < 0.16)
-    for (const b of this.beams) {
-      const t = 1 - b.life / 0.16
-      c.strokeStyle = b.color
-      c.globalAlpha = t
-      c.lineWidth = 4 * t + 1
-      c.lineCap = 'round'
-      c.shadowColor = b.color
-      c.shadowBlur = 12
-      c.beginPath()
-      c.moveTo(b.x1, b.y1)
-      c.lineTo(b.x2, b.y2)
-      c.stroke()
-    }
-    c.shadowBlur = 0
+    this.drawBolts(dt)
 
     this.rings = this.rings.filter((r) => (r.life += dt) < 0.45)
     for (const r of this.rings) {
@@ -265,7 +387,7 @@ export class Fx {
     }
     c.globalAlpha = 1
 
-    const busy = this.particles.length || this.rings.length || this.beams.length || this.streaks.length
+    const busy = this.particles.length || this.rings.length || this.bolts.length || this.streaks.length
     this.raf = busy ? requestAnimationFrame(this.frame) : 0
   }
 }

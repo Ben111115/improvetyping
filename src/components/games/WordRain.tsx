@@ -151,9 +151,50 @@ export function WordRain({ lang, best, onFinish }: Props) {
     const el = els.current.get(d.id)
     return el ? { x: el.offsetLeft + el.offsetWidth / 2, y: d.y + el.offsetHeight / 2 } : null
   }
-  const turret = () => {
+  const turretEl = useRef<HTMLDivElement>(null)
+  // Pivot of the turret (see .turret in CSS: bottom 6px, origin 26px from its top of 34px).
+  const pivot = () => {
     const f = field.current
-    return { x: (f?.clientWidth ?? 0) / 2, y: (f?.clientHeight ?? 0) - 26 }
+    return { x: (f?.clientWidth ?? 0) / 2, y: (f?.clientHeight ?? 0) - 14 }
+  }
+
+  // Turn, recoil and fire. The barrel is 26px long; the shot leaves its tip.
+  const fire = (word: Drop, last: boolean, points: number) => {
+    const c = centre(word)
+    if (!c) return
+    const p = pivot()
+    const a = Math.atan2(c.x - p.x, p.y - c.y)
+    setAim((a * 180) / Math.PI)
+    const ux = Math.sin(a)
+    const uy = -Math.cos(a)
+    if (!reducedMotion())
+      turretEl.current?.animate([{ translate: `${-ux * 5}px ${-uy * 5}px` }, { translate: '0 0' }], {
+        duration: 160,
+        easing: 'cubic-bezier(.2,.8,.3,1)',
+      })
+    const color = COLOR[word.kind]
+    // While the word is alive the shot tracks it as it falls.
+    const aim = last ? () => c : () => centre(live.current.find((d) => d.id === word.id) ?? word) ?? c
+    fx.current?.shoot(p.x + ux * 26, p.y + uy * 26, aim, color, {
+      ghost: last ? word.text : undefined,
+      onHit: (at) => {
+        if (last) {
+          fx.current?.burst(at.x, at.y, color, word.text, word.kind === 'boss' ? 2 : 1 + mult * 0.15)
+          pop(word, word.kind === 'slow' ? 'slow time' : `+${points}`)
+        } else if (!reducedMotion()) {
+          els.current.get(word.id)?.animate(
+            [
+              { scale: '1.16', filter: 'brightness(1.4)' },
+              { scale: '1', filter: 'none' },
+            ],
+            {
+              duration: 200,
+              easing: 'cubic-bezier(.3,1.5,.5,1)',
+            },
+          )
+        }
+      },
+    })
   }
 
   const add = (d: Omit<Drop, 'id' | 'y'>) => {
@@ -303,38 +344,25 @@ export function WordRain({ lang, best, onFinish }: Props) {
       return
     }
     setStats((s) => ({ ...s, correct: s.correct + 1 }))
-    // Every correct key: the turret turns to the word and fires a tracer.
-    const c = centre(word)
-    if (c) {
-      const t0 = turret()
-      setAim((Math.atan2(c.x - t0.x, t0.y - c.y) * 180) / Math.PI)
-      fx.current?.beam(t0.x, t0.y, c.x, c.y, COLOR[word.kind])
-      if (!reducedMotion())
-        els.current
-          .get(word.id)
-          ?.animate([{ scale: '1.14' }, { scale: '1' }], { duration: 180, easing: 'cubic-bezier(.3,1.5,.5,1)' })
-    }
     const t = typed + k
+    const points = word.text.length * level * mult * (word.kind === 'boss' ? 3 : 1)
+    // Every correct key fires a shot; the last one blows the word apart on impact.
+    fire(word, t === word.text, points)
     if (t !== word.text) {
       setTarget(word.id)
       setTyped(t)
       return
     }
-    if (c) fx.current?.burst(c.x, c.y, COLOR[word.kind], word.text, word.kind === 'boss' ? 2 : 1 + mult * 0.15)
     live.current = live.current.filter((d) => d.id !== word.id)
     setDrops(live.current)
     setTarget(null)
     setTyped('')
     setCleared((c) => c + 1)
-    const points = word.text.length * level * mult * (word.kind === 'boss' ? 3 : 1)
     setScore((s) => s + points)
     setCombo((c) => c + 1)
     if (word.kind === 'slow') {
       setSlowUntil(performance.now() + SLOW_MS)
       setSlowed(true)
-      pop(word, 'slow time')
-    } else {
-      pop(word, `+${points}`)
     }
   })
 
@@ -376,7 +404,7 @@ export function WordRain({ lang, best, onFinish }: Props) {
         ref={field}
       >
         <canvas className="fx" ref={canvas} aria-hidden />
-        <div className="turret" style={{ rotate: `${aim}deg` }} aria-hidden />
+        <div className="turret" ref={turretEl} style={{ rotate: `${aim}deg` }} aria-hidden />
         {phase === 'playing' && bossAt > 0 && (
           <div className="boss-banner" key={bossAt}>
             Boss word
