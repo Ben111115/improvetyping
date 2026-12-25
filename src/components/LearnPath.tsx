@@ -1,23 +1,30 @@
+import { useEffect, useState } from 'react'
 import {
   GOALS,
-  LESSONS,
   MIN_PACE,
-  UNITS,
+  PATHS,
   isPassed,
+  lessonProgress,
   lessonState,
   targetWpm,
   upNext,
   type CourseProgress,
   type Lesson,
+  type Path,
+  type PathId,
 } from '../course/lessons'
-import { useEffect } from 'react'
+import { LAYOUTS, type LayoutId } from '../engine/keyboard'
 import { Segmented } from './Segmented'
 
 interface Props {
+  path: Path
   course: CourseProgress
+  layout: LayoutId
   onStart: (lesson: Lesson) => void
   onGoal: (wpm: number) => void
   onPace: (wpm: number) => void
+  onPath: (id: PathId) => void
+  onLayout: (id: LayoutId) => void
   onWeakSpots: () => void
 }
 
@@ -40,14 +47,17 @@ function Ring({ value }: { value: number }) {
   )
 }
 
-export function LearnPath({ course, onStart, onGoal, onPace, onWeakSpots }: Props) {
-  const next = upNext(course)
-  const done = LESSONS.filter((l) => isPassed(course, l.id)).length
+export function LearnPath({ path, course, layout, onStart, onGoal, onPace, onPath, onLayout, onWeakSpots }: Props) {
+  const next = upNext(course, path)
+  const done = path.lessons.filter((l) => isPassed(course, path, l.id)).length
   const goal = course.goalWpm
   const pace = course.pace
-  const speedRound = next !== undefined && isPassed(course, next.id)
-  // Share of the climb from the slowest pace to the goal.
+  const speedRound = next !== undefined && isPassed(course, path, next.id)
   const climb = goal > MIN_PACE ? (pace - MIN_PACE) / (goal - MIN_PACE) : 1
+  const currentSection = next && path.sections.find((s) => s.units.some((u) => u.lessons.includes(next)))?.id
+  // Sections opened or closed by hand; the one holding the next lesson starts open.
+  const [toggled, setToggled] = useState<Set<string>>(new Set())
+  const isOpen = (id: string) => (id === currentSection) !== toggled.has(id)
 
   // Enter starts the next lesson, so the whole path can be run from the keyboard.
   useEffect(() => {
@@ -63,16 +73,41 @@ export function LearnPath({ course, onStart, onGoal, onPace, onWeakSpots }: Prop
 
   return (
     <div className="learn">
+      <div className="path-bar">
+        <Segmented
+          label="Learning path"
+          value={path.id}
+          onChange={onPath}
+          options={PATHS.map((p) => ({ value: p.id, label: p.label }))}
+        />
+        <div className="layout-pick">
+          <span className="group-label">Keyboard</span>
+          <Segmented
+            small
+            label="Keyboard layout"
+            value={layout}
+            onChange={onLayout}
+            options={Object.values(LAYOUTS).map((l) => ({
+              value: l.id,
+              label: l.short,
+              title: `${l.name}: ${l.description}`,
+            }))}
+          />
+        </div>
+      </div>
+
       <section className="hero">
         <div className="hero-progress">
-          <Ring value={done / LESSONS.length} />
+          <Ring value={done / path.lessons.length} />
           <span className="hero-count">
             {done}
-            <small>/{LESSONS.length}</small>
+            <small>/{path.lessons.length}</small>
           </span>
         </div>
         <div className="hero-body">
-          <span className="group-label">{!next ? 'Path mastered' : speedRound ? 'Speed round' : 'Up next'}</span>
+          <span className="group-label">
+            {!next ? 'Path mastered' : speedRound ? `Speed round · lesson ${next.n}` : `Up next · lesson ${next.n}`}
+          </span>
           <h2>{next ? next.title : `Every lesson at ${goal} wpm`}</h2>
           <p className="muted">
             {next
@@ -82,7 +117,7 @@ export function LearnPath({ course, onStart, onGoal, onPace, onWeakSpots }: Prop
           <div className="hero-actions">
             {next && (
               <button className="btn primary" onClick={() => onStart(next)}>
-                {course.lessons[next.id] ? 'Continue' : 'Start'} <kbd className="on-accent">Enter</kbd>
+                {lessonProgress(course, path, next.id) ? 'Continue' : 'Start'} <kbd className="on-accent">Enter</kbd>
               </button>
             )}
             <button className="btn" onClick={onWeakSpots}>
@@ -108,8 +143,7 @@ export function LearnPath({ course, onStart, onGoal, onPace, onWeakSpots }: Prop
             <span style={{ transform: `scaleX(${Math.max(0, Math.min(1, climb))})` }} />
           </div>
           <span className="hero-goal-note">
-            Rises with every pass, eases off after a few close misses. Targets scale from it: symbols aim lower, sprints
-            higher.
+            Rises with every pass, eases off after a few close misses. New keys and symbols aim lower, sprints higher.
           </span>
           <span className="group-label goal-label">Goal</span>
           <Segmented
@@ -124,63 +158,91 @@ export function LearnPath({ course, onStart, onGoal, onPace, onWeakSpots }: Prop
 
       <section className="method">
         <div>
-          <b>1. Accuracy first</b>
-          <span>A lesson only counts at 95–97% accuracy. Errors you practise get learned too.</span>
+          <b>1. From zero</b>
+          <span>Two new keys at a time, each shown with its finger. Eyes on the screen, fingers back home.</span>
         </div>
         <div>
-          <b>2. Then speed</b>
-          <span>Your pace starts near your real speed and climbs 1-2 wpm with every pass, up to your goal.</span>
+          <b>2. Accuracy first</b>
+          <span>A lesson counts at 90–96% accuracy. Errors you practise get learned too.</span>
         </div>
         <div>
           <b>3. Real words</b>
-          <span>Speed comes from typing whole words as one motion. Drills use real words wherever possible.</span>
+          <span>Frequent words and word combinations build speed. They come in small groups, again and again.</span>
         </div>
         <div>
           <b>4. Little and often</b>
-          <span>10–20 minutes a day: one warm-up, the next lesson, then your weak spots.</span>
+          <span>10–20 minutes a day. Your pace climbs 1–2 wpm with every pass, up to your goal.</span>
         </div>
       </section>
 
-      {UNITS.map((unit) => {
-        const passed = unit.lessons.filter((l) => isPassed(course, l.id)).length
+      {path.sections.map((section) => {
+        const lessons = section.units.flatMap((u) => u.lessons)
+        const passed = lessons.filter((l) => isPassed(course, path, l.id)).length
+        const open = isOpen(section.id)
         return (
-          <section className="unit card" key={unit.id}>
-            <header className="unit-head">
-              <div>
-                <h3>{unit.title}</h3>
-                <p className="muted">{unit.summary}</p>
-              </div>
-              <span className="unit-count">
-                {passed}/{unit.lessons.length}
+          <section className="card path-section" key={section.id}>
+            <button
+              className="section-head"
+              aria-expanded={open}
+              onClick={() =>
+                setToggled((t) => {
+                  const n = new Set(t)
+                  if (n.has(section.id)) n.delete(section.id)
+                  else n.add(section.id)
+                  return n
+                })
+              }
+            >
+              <span className="section-title">
+                <h3>{section.title}</h3>
+                <span className="muted">{section.summary}</span>
               </span>
-            </header>
-            <ol className="lessons">
-              {unit.lessons.map((l) => {
-                const p = course.lessons[l.id]
-                const ls = lessonState(course, l.id)
-                const state = ls === 'new' && p ? 'started' : ls
-                return (
-                  <li key={l.id}>
-                    <button className={'lesson' + (l === next ? ' current' : '')} onClick={() => onStart(l)}>
-                      <span className={'status ' + state} aria-label={state} />
-                      <span className="lesson-text">
-                        <span className="lesson-title">{l.title}</span>
-                        <span className="lesson-focus">{l.focus}</span>
-                      </span>
-                      <span className="lesson-score">
-                        {p ? <b>{Math.round(p.bestWpm)}</b> : '–'} / {targetWpm(l, pace)} wpm
-                      </span>
-                      <span className="chevron" aria-hidden>
-                        ›
-                      </span>
-                    </button>
-                  </li>
-                )
-              })}
-            </ol>
+              <span className="section-meta">
+                <span className="section-count">
+                  {passed}/{lessons.length}
+                </span>
+                <span className="section-bar" aria-hidden>
+                  <span style={{ transform: `scaleX(${passed / lessons.length})` }} />
+                </span>
+              </span>
+              <span className={'chevron' + (open ? ' open' : '')} aria-hidden>
+                ›
+              </span>
+            </button>
+            {open && (
+              <div className="units">
+                {section.units.map((unit) => (
+                  <div className="unit-row" key={unit.id}>
+                    <span className="unit-title">{unit.title}</span>
+                    <div className="tiles">
+                      {unit.lessons.map((l) => {
+                        const p = lessonProgress(course, path, l.id)
+                        const cls = ['tile', lessonState(course, path, l.id), `kind-${l.kind}`]
+                        if (l === next) cls.push('current')
+                        return (
+                          <button
+                            key={l.id}
+                            className={cls.join(' ')}
+                            onClick={() => onStart(l)}
+                            title={`${l.n}. ${l.title}: ${l.focus}\nTarget ${targetWpm(l, pace)} wpm at ${l.accuracy}%${p ? `\nBest ${Math.round(p.bestWpm)} wpm` : ''}`}
+                          >
+                            {l.n}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
         )
       })}
+
+      <p className="legend-line">
+        <span className="tile-dot kind-intro" /> new keys <span className="tile-dot kind-test" /> test{' '}
+        <span className="tile-dot passed" /> passed <span className="tile-dot mastered" /> at goal speed
+      </p>
     </div>
   )
 }

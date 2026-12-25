@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { lessonText } from '../course/generate'
+import { hashId, lessonText, seeded } from '../course/generate'
 import { passes, targetWpm, type Lesson } from '../course/lessons'
 import { generateText } from '../engine/generator'
 import type { ShiftState } from '../engine/keyboard'
@@ -15,6 +15,7 @@ import {
 } from '../engine/session'
 import type { Keystroke, SessionRecord, Settings, StatMap } from '../types'
 import { KeyboardGuide } from './KeyboardGuide'
+import { LessonIntro } from './LessonIntro'
 import { LiveStats } from './LiveStats'
 import { ResultCard } from './ResultCard'
 import { TypingArea } from './TypingArea'
@@ -55,8 +56,10 @@ function makeRun(
   bigramStats: StatMap,
   trigramStats: StatMap,
   lesson?: Lesson,
+  variant = 0,
 ): Run {
-  if (lesson) return { targets: [], session: createSession(lessonText(lesson, settings.language)) }
+  // Each lesson has fixed texts: retrying shows the same one, "new text" the next.
+  if (lesson) return { targets: [], session: createSession(lessonText(lesson, seeded(hashId(lesson.id) + variant))) }
   const targets = settings.mode === 'weak' ? drillTargets(keyStats, bigramStats, trigramStats) : []
   const count = settings.mode === 'timed' ? TIMED_CHUNK : settings.wordCount
   return { targets, session: createSession(generateText(settings, count, Math.random, targets)) }
@@ -91,6 +94,7 @@ export function Practice({
   pace = 30,
   onNext,
 }: Props) {
+  const variant = useRef(0)
   const [run, setRun] = useState(() => makeRun(settings, keyStats, bigramStats, trigramStats, lesson))
   const [result, setResult] = useState<Result | null>(null)
   const [held, setHeld] = useState<ShiftState>('none')
@@ -106,8 +110,9 @@ export function Practice({
   const wordTarget = lesson ? session.target.split(' ').length : settings.wordCount
   const running = session.startTime !== null && !isFinished(session)
 
-  const restart = () => {
-    const r = makeRun(settings, keyStats, bigramStats, trigramStats, lesson)
+  const restart = (newText = true) => {
+    if (newText) variant.current++
+    const r = makeRun(settings, keyStats, bigramStats, trigramStats, lesson, variant.current)
     sessionRef.current = r.session
     setRun(r)
     setResult(null)
@@ -172,7 +177,7 @@ export function Practice({
         // Enter always moves on: next lesson once passed, otherwise another run.
         e.preventDefault()
         if (passed && onNext) onNext()
-        else restart()
+        else restart(!lesson)
       }
     }
     window.addEventListener('keydown', onKey)
@@ -213,7 +218,7 @@ export function Practice({
             lesson && result.target !== null ? { goalWpm: result.target, accuracy: lesson.accuracy, passed } : undefined
           }
           onNext={passed ? onNext : undefined}
-          onRetry={restart}
+          onRetry={() => restart(false)}
         />
       ) : (
         <>
@@ -223,8 +228,11 @@ export function Practice({
             wordsDone={wordsDone}
             wordTarget={timed ? null : wordTarget}
           />
+          {lesson?.kind === 'intro' && lesson.newKeys && <LessonIntro keys={lesson.newKeys} first={lesson.n === 1} />}
           <TypingArea session={session} onChar={onChar} onBackspace={onBackspace} onShift={setHeld} disabled={false} />
-          {settings.showKeyboard && <KeyboardGuide next={nextChar} held={held} />}
+          {(settings.showKeyboard || lesson?.fingers) && (
+            <KeyboardGuide next={nextChar} held={held} fingers={lesson?.fingers} highlight={lesson?.newKeys} />
+          )}
           <p className={'hint' + (shiftWarn ? ' warn' : '')} aria-live="polite">
             {shiftWarn ? (
               <>Right key, wrong Shift. Hold Shift with the pinky of the other hand.</>

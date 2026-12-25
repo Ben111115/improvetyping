@@ -1,18 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { lessonText } from '../../course/generate'
+import { buildPath } from '../../course/curriculum'
+import { hashId, lessonText, seeded } from '../../course/generate'
 import {
-  LESSONS,
   baselinePace,
   emptyCourse,
   isPassed,
-  lessonById,
   lessonState,
   migrateCourse,
   recordRun,
   targetWpm,
   upNext,
 } from '../../course/lessons'
-import { fingerHint, keyPos, requiredShift, shiftOk } from '../keyboard'
+import { fingerHint, lessonText as lessonTextOk, requiredShift, setLayout, shiftOk } from '../keyboard'
 import { correctChars, errorKindsFrom, shiftStatsFrom } from '../metrics'
 import { backspace, createSession, typeChar } from '../session'
 
@@ -74,64 +73,91 @@ describe('opposite-hand shift', () => {
   })
 })
 
-describe('lessons', () => {
-  it('generates typeable text for every lesson in every language', () => {
-    for (const lesson of LESSONS) {
-      for (const lang of ['en', 'de', 'mixed'] as const) {
-        const text = lessonText(lesson, lang)
-        expect(text.length, lesson.id).toBeGreaterThan(20)
-        expect(text, lesson.id).not.toMatch(/undefined|ß|\s\s/)
-        for (const ch of text) if (ch !== ' ') expect(keyPos(ch), `${lesson.id}: ${ch}`).toBeDefined()
+describe('learning paths', () => {
+  const layouts = ['mine', 'us', 'de'] as const
+
+  it('builds over 800 lessons for each language path on every layout', () => {
+    for (const layout of layouts) {
+      setLayout(layout)
+      for (const id of ['en', 'de'] as const) {
+        const path = buildPath(id)
+        expect(path.lessons.length, `${id} on ${layout}`).toBeGreaterThan(800)
+        expect(new Set(path.lessons.map((l) => l.id)).size, `${id} on ${layout} unique ids`).toBe(path.lessons.length)
       }
+      expect(buildPath('numsym').lessons.length).toBeGreaterThan(100)
     }
+    setLayout('mine')
   })
 
-  it('drills the lesson focus', () => {
-    expect(lessonText(lessonById('sym-pinky')!, 'en')).toMatch(/[)\-_=+]/)
-    expect(lessonText(lessonById('num-left')!, 'en')).toMatch(/^[1-5 ]+$/)
-    const caps = lessonText(lessonById('shift-right')!, 'en').split(' ')
-    for (const w of caps) expect(keyPos(w[0])?.hand).toBe('L')
+  it('generates typeable text for every lesson, without umlauts off QWERTZ', () => {
+    for (const layout of layouts) {
+      setLayout(layout)
+      for (const id of ['en', 'de', 'numsym'] as const) {
+        for (const lesson of buildPath(id).lessons) {
+          const text = lessonText(lesson, seeded(hashId(lesson.id)))
+          expect(text.length, `${layout} ${lesson.id}`).toBeGreaterThan(10)
+          expect(text, `${layout} ${lesson.id}`).not.toMatch(/undefined|\s\s/)
+          expect(lessonTextOk(text), `${layout} ${lesson.id}: ${text.slice(0, 80)}`).toBe(true)
+          if (layout !== 'de') expect(text, `${layout} ${lesson.id}`).not.toMatch(/[äöüÄÖÜß]/)
+        }
+      }
+    }
+    setLayout('mine')
+  })
+
+  it('starts from zero: the first lessons only use the keys introduced so far', () => {
+    const path = buildPath('en')
+    const first = path.lessons[0]
+    expect(first.kind).toBe('intro')
+    expect(first.newKeys).toEqual(['f', 'j'])
+    expect(lessonText(first, seeded(1))).toMatch(/^[fj ]+$/)
+    const third = path.lessons.find((l) => l.id === 'k3-words')!
+    expect(lessonText(third, seeded(1))).toMatch(/^[fjdksl ]+$/)
+  })
+
+  it('teaches QWERTZ keys in their German positions', () => {
+    setLayout('de')
+    const path = buildPath('de')
+    const keys = path.lessons.filter((l) => l.kind === 'intro' && l.newKeys).flatMap((l) => l.newKeys!)
+    expect(keys).toContain('ö')
+    expect(keys).toContain('ß')
+    expect(path.lessons.find((l) => l.id === 'k8-intro')!.newKeys).toEqual(['t', 'z'])
+    setLayout('mine')
   })
 
   it('passes a lesson only with accuracy and speed at the current pace', () => {
-    const home = lessonById('home')!
+    const path = buildPath('en')
+    const l = path.lessons[0]
     let c = emptyCourse(40)
-    c = recordRun(c, home, 60, 90)
-    expect(isPassed(c, 'home')).toBe(false)
+    c = recordRun(c, path, l, 60, 80)
+    expect(isPassed(c, path, l.id)).toBe(false)
     expect(c.pace).toBe(40)
-    c = recordRun(c, home, 60, 99)
-    expect(isPassed(c, 'home')).toBe(true)
+    c = recordRun(c, path, l, 60, 99)
+    expect(isPassed(c, path, l.id)).toBe(true)
     expect(c.pace).toBe(42)
-    expect(upNext(c)?.id).not.toBe('home')
+    expect(upNext(c, path)?.id).toBe(path.lessons[1].id)
   })
 
   it('climbs the pace with passes, caps it at the goal and eases off after slow runs', () => {
-    const l = lessonById('bi-en-1')!
+    const path = buildPath('en')
+    const l = path.lessons[10]
     let c = { ...emptyCourse(40), goalWpm: 45 }
-    for (let i = 0; i < 10; i++) c = recordRun(c, l, targetWpm(l, c.pace), 98)
+    for (let i = 0; i < 10; i++) c = recordRun(c, path, l, targetWpm(l, c.pace), 98)
     expect(c.pace).toBe(45)
-    expect(lessonState(c, l.id)).toBe('mastered')
+    expect(lessonState(c, path, l.id)).toBe('mastered')
     const slow = targetWpm(l, c.pace) - 3
-    for (let i = 0; i < 3; i++) c = recordRun(c, l, slow, 98)
+    for (let i = 0; i < 3; i++) c = recordRun(c, path, l, slow, 98)
     expect(c.pace).toBe(43)
-    // Misses on accuracy leave the pace alone.
-    for (let i = 0; i < 5; i++) c = recordRun(c, l, 10, 80)
+    for (let i = 0; i < 5; i++) c = recordRun(c, path, l, 10, 80)
     expect(c.pace).toBe(43)
   })
 
-  it('starts the pace below recent speed and migrates old saves', () => {
+  it('starts the pace below recent speed and keeps pace on migration', () => {
     expect(baselinePace([])).toBe(25)
     expect(baselinePace([60, 70])).toBe(55)
-    const c = migrateCourse(
-      { goalWpm: 100, lessons: { home: { runs: 2, bestWpm: 38, bestAccuracy: 99, passedGoal: 40 } } },
-      [50],
-    )
-    expect(c.pace).toBe(43)
-    expect(c.lessons.home.passedPace).toBe(38)
-  })
-
-  it('has unique lesson ids', () => {
-    expect(new Set(LESSONS.map((l) => l.id)).size).toBe(LESSONS.length)
-    expect(LESSONS.length).toBeGreaterThanOrEqual(55)
+    const c = migrateCourse({ goalWpm: 100, pace: 50, lessons: { home: {} } }, [50])
+    expect(c.pace).toBe(50)
+    expect(c.goalWpm).toBe(100)
+    expect(c.tracks).toEqual({})
   })
 })

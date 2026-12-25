@@ -4,7 +4,9 @@ import { Practice } from './components/Practice'
 import { Segmented } from './components/Segmented'
 import { SettingsPanel } from './components/SettingsPanel'
 import { Stats } from './components/Stats'
+import { buildPath } from './course/curriculum'
 import { clampPace, lessonById, nextLesson, recordRun, targetWpm, upNext } from './course/lessons'
+import { setLayout } from './engine/keyboard'
 import {
   bigramStatsFrom,
   errorKindsFrom,
@@ -35,11 +37,16 @@ export default function App() {
 
   useEffect(() => save(data), [data])
 
-  const lesson = lessonId ? lessonById(lessonId) : undefined
+  // Everything that reads key positions follows the chosen layout, so set it before rendering.
+  const layout = data.settings.layout
+  setLayout(layout)
+  // Cached per path and layout.
+  const path = buildPath(data.course.path)
+  const lesson = lessonId ? lessonById(path, lessonId) : undefined
 
   const onComplete = (record: SessionRecord, strokes: Keystroke[]) => {
     setData((d) => {
-      const l = record.lessonId ? lessonById(record.lessonId) : undefined
+      const l = record.lessonId ? lessonById(path, record.lessonId) : undefined
       return {
         ...d,
         sessions: [...d.sessions, record],
@@ -49,19 +56,23 @@ export default function App() {
         transitionStats: mergeStats(d.transitionStats, transitionStatsFrom(strokes)),
         errorKinds: mergeCounts(d.errorKinds, errorKindsFrom(strokes)),
         shiftStats: mergeStats(d.shiftStats, shiftStatsFrom(strokes)),
-        course: l ? recordRun(d.course, l, record.wpm, record.accuracy) : d.course,
+        course: l ? recordRun(d.course, path, l, record.wpm, record.accuracy) : d.course,
       }
     })
   }
 
   const best = data.sessions.reduce((m, s) => Math.max(m, s.wpm), 0)
   // After a pass: the next unpassed lesson, or in speed rounds the slowest one.
-  const upcoming = upNext(data.course)
-  const following = lesson ? (upcoming && upcoming.id !== lesson.id ? upcoming : nextLesson(lesson.id)) : undefined
+  const upcoming = upNext(data.course, path)
+  const following = lesson
+    ? upcoming && upcoming.id !== lesson.id
+      ? upcoming
+      : nextLesson(path, lesson.id)
+    : undefined
 
   const practice = (
     <Practice
-      key={`${runKey}-${lessonId ?? ''}`}
+      key={`${runKey}-${layout}-${lessonId ?? ''}`}
       settings={data.settings}
       keyStats={data.keyStats}
       bigramStats={data.bigramStats}
@@ -100,7 +111,9 @@ export default function App() {
                   <span aria-hidden>‹</span> Path
                 </button>
                 <div className="lesson-bar-title">
-                  <h2>{lesson.title}</h2>
+                  <h2>
+                    <span className="lesson-n">{lesson.n}</span> {lesson.title}
+                  </h2>
                   <span className="muted">
                     {lesson.focus} · target {targetWpm(lesson, data.course.pace)} wpm at {lesson.accuracy}%
                     {lesson.forceShift && ' · opposite Shift'}
@@ -111,7 +124,11 @@ export default function App() {
             </div>
           ) : (
             <LearnPath
+              path={path}
               course={data.course}
+              layout={layout}
+              onPath={(p) => setData((d) => ({ ...d, course: { ...d.course, path: p } }))}
+              onLayout={(l) => setData((d) => ({ ...d, settings: { ...d.settings, layout: l } }))}
               onStart={(l) => setLessonId(l.id)}
               onGoal={(g) =>
                 setData((d) => ({ ...d, course: { ...d.course, goalWpm: g, pace: clampPace(d.course.pace, g) } }))

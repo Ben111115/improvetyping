@@ -1,8 +1,10 @@
+import { AFFIXES_DE, BIGRAMS_DE, FREQ_DE, PHRASES_DE, TRIGRAMS_DE } from '../data/lang-de'
+import { AFFIXES_EN, BIGRAMS_EN, FREQ_EN, PHRASES_EN, TRIGRAMS_EN } from '../data/lang-en'
 import { applyCase } from '../engine/caseTransform'
 import { wordPool } from '../engine/generator'
-import { keyPos } from '../engine/keyboard'
-import type { Language, Rng } from '../types'
-import type { Lesson } from './lessons'
+import { activeLayout, keyPos, lessonText as typeable } from '../engine/keyboard'
+import type { Rng } from '../types'
+import type { Lesson, LessonSource, PathLang, SnippetSet } from './lessons'
 
 const ALL_TIERS: ('easy' | 'medium' | 'hard')[] = ['easy', 'medium', 'hard']
 
@@ -26,6 +28,7 @@ function shuffle<T>(arr: T[], rng: Rng): T[] {
 // Draws count items, avoiding the same item twice in a row.
 function sample(pool: string[], count: number, rng: Rng): string[] {
   const out: string[] = []
+  if (pool.length === 0) return out
   for (let i = 0; i < count; i++) {
     let w = pick(pool, rng)
     if (pool.length > 1 && w === out[out.length - 1]) w = pick(pool, rng)
@@ -41,19 +44,6 @@ function pseudoWord(chars: string, rng: Rng): string {
   return w
 }
 
-// Real words whenever the letter set allows it: speed comes from typing whole
-// words as one motion, so pseudo-words only fill in for sets with almost no words.
-function letters(chars: string, pool: string[], count: number, rng: Rng): string[] {
-  const allowed = new Set(chars)
-  const real = pool.filter((w) => w.length >= 2 && [...w].every((c) => allowed.has(c)))
-  if (real.length >= 6) return sample(real, count, rng)
-  return Array.from({ length: count }, () =>
-    real.length > 0 && rng() < 0.5 ? pick(real, rng) : pseudoWord(chars, rng),
-  )
-}
-
-// Each sequence first on its own ("th th"), then in words that contain it.
-// common: everyday words, preferred so drills use words worth getting fast at.
 // Words that contain the sequences, interleaved: the sequence is learned inside
 // real words instead of as a bare fragment. common: everyday words, preferred.
 function ngrams(grams: string[], common: string[], pool: string[], count: number, rng: Rng): string[] {
@@ -87,13 +77,12 @@ function oneHand(hand: 'L' | 'R', pool: string[], count: number, rng: Rng): stri
 
 const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1)
 
-function capitals(hand: 'L' | 'R' | 'both', pool: string[], count: number, rng: Rng): string[] {
-  const words = hand === 'both' ? pool : pool.filter((w) => keyPos(w[0])?.hand === hand)
-  const out = sample(words, count, rng).map(cap)
-  if (hand === 'both') return out.map((w, i) => (i % 2 === 0 ? w : w.toLowerCase()))
-  return out
+function capitals(hand: 'L' | 'R', pool: string[], count: number, rng: Rng): string[] {
+  const words = pool.filter((w) => keyPos(w[0].toLowerCase())?.hand === hand)
+  return sample(words, count, rng).map(cap)
 }
 
+// Groups of 2-5 digits from the set, read like short numbers.
 function digits(chars: string, count: number, rng: Rng): string[] {
   return Array.from({ length: count }, () => pseudoWord(chars, rng))
 }
@@ -153,23 +142,30 @@ function numberFormat(rng: Rng): string {
   }
 }
 
+// Where a symbol sits depends on what it does: closing marks follow a word,
+// opening ones lead it, operators join two values, quotes wrap.
+const CLOSING = new Set([...'.,!?:;)]}%'])
+const OPENING = new Set([...'([{#@$~'])
+const WRAPPING = new Set(['"', "'", '`'])
+const PAIRS: Record<string, string> = { '(': ')', '[': ']', '{': '}', ')': '(', ']': '[', '}': '{' }
+
+function symbolToken(s: string, w: string, rng: Rng): string {
+  const n = String(int(rng, 100))
+  if (WRAPPING.has(s)) return s + w + s
+  if (s in PAIRS) return '([{'.includes(s) ? s + w + PAIRS[s] : PAIRS[s] + w + s
+  if (CLOSING.has(s)) return w + s
+  if (OPENING.has(s)) return s + (rng() < 0.5 ? w : n)
+  // Operators and joiners: between two values, spaced or not.
+  const a = rng() < 0.5 ? n : w
+  const b = String(int(rng, 100))
+  return rng() < 0.5 ? `${a} ${s} ${b}` : `${a}${s}${b}`
+}
+
 function symbols(chars: string, pool: string[], count: number, rng: Rng): string[] {
   const syms = [...chars]
-  return Array.from({ length: count }, (_, i) => {
-    const s = pick(syms, rng)
-    // Always next to a real word or number, the way symbols show up in text.
-    const w = i % 3 === 0 ? String(int(rng, 100)) : pick(pool, rng)
-    switch (int(rng, 4)) {
-      case 0:
-        return w + s
-      case 1:
-        return s + w
-      case 2:
-        return w + s + pick(syms, rng)
-      default:
-        return w + s + pick(pool, rng)
-    }
-  })
+  return Array.from({ length: count }, (_, i) =>
+    i % 2 === 0 ? symbolToken(pick(syms, rng), pick(pool, rng), rng) : pick(pool, rng),
+  )
 }
 
 const SNIPPETS = {
@@ -359,15 +355,6 @@ const SNIPPETS = {
     'items.length - 1',
     'x = y % 10;',
   ],
-  punctuation: [],
-}
-
-function snippets(set: keyof typeof SNIPPETS, pool: string[], count: number, rng: Rng): string[] {
-  if (set === 'punctuation')
-    return applyCase(sample(pool, count, rng), 'sentence', rng).map((w, i) =>
-      i % 7 === 3 && !/[.,!?]$/.test(w) ? w + pick([';', ':', ',', '?', '!'], rng) : w,
-    )
-  return sample(SNIPPETS[set], count, rng)
 }
 
 // Short phrase typed several times in a row: the repetition turns it into one motion.
@@ -378,11 +365,6 @@ function burst(pool: string[], count: number, rng: Rng): string[] {
     for (let r = 0; r < 3; r++) out.push(...phrase)
   }
   return out.slice(0, count)
-}
-
-function sentences(pool: string[], count: number, rng: Rng, numbers: boolean): string[] {
-  const words = sample(pool, count, rng).map((w) => (numbers && rng() < 0.15 ? numberFormat(rng) : w))
-  return applyCase(words, 'sentence', rng)
 }
 
 // Words where consecutive letters always change hands: the fastest pattern there is.
@@ -405,186 +387,419 @@ function numbersInText(pool: string[], count: number, rng: Rng): string[] {
   )
 }
 
-// Most frequent words by corpus rank.
-const COMMON_EN = [
-  'the',
-  'of',
-  'and',
-  'to',
-  'in',
-  'is',
-  'it',
-  'you',
-  'that',
-  'he',
-  'was',
-  'for',
-  'on',
-  'are',
-  'with',
-  'as',
-  'his',
-  'they',
-  'be',
-  'at',
-  'one',
-  'have',
-  'this',
-  'from',
-  'or',
-  'had',
-  'by',
-  'not',
-  'but',
-  'what',
-  'some',
-  'we',
-  'can',
-  'out',
-  'other',
-  'were',
-  'all',
-  'there',
-  'when',
-  'up',
-  'use',
-  'your',
-  'how',
-  'said',
-  'an',
-  'each',
-  'she',
-  'which',
-  'do',
-  'their',
-  'time',
-  'if',
-  'will',
-  'way',
-  'about',
-  'many',
-  'then',
-  'them',
-  'would',
-  'like',
-]
-const COMMON_DE = [
-  'der',
-  'die',
-  'und',
-  'in',
-  'den',
-  'von',
-  'zu',
-  'das',
-  'mit',
-  'sich',
-  'des',
-  'auf',
-  'für',
-  'ist',
-  'im',
-  'dem',
-  'nicht',
-  'ein',
-  'eine',
-  'als',
-  'auch',
-  'es',
-  'an',
-  'werden',
-  'aus',
-  'er',
-  'hat',
-  'dass',
-  'sie',
-  'nach',
-  'wird',
-  'bei',
-  'einer',
-  'um',
-  'am',
-  'sind',
-  'noch',
-  'wie',
-  'einem',
-  'über',
-  'einen',
-  'so',
-  'zum',
-  'war',
-  'haben',
-  'nur',
-  'oder',
-  'aber',
-  'vor',
-  'zur',
-  'bis',
-  'mehr',
-  'durch',
-  'man',
-  'dann',
-  'soll',
-  'wir',
-  'ich',
-  'jetzt',
-]
+// ---------- Language data ----------
 
-export function lessonText(lesson: Lesson, language: Language, rng: Rng = Math.random): string {
-  const lang = lesson.lang ?? language
-  const pool = wordPool(lang, ALL_TIERS)
-  const easy = wordPool(lang, ['easy', 'medium'])
-  const n = lesson.words
-  const src = lesson.source
-  let words: string[]
-  switch (src.kind) {
-    case 'letters':
-      // Small letter sets have few words; both languages together give more.
-      words = letters(src.chars, [...new Set([...pool, ...wordPool('mixed', ALL_TIERS)])], n, rng)
-      break
-    case 'ngrams':
-      words = ngrams(src.grams, easy, pool, n, rng)
-      break
-    case 'oneHand':
-      words = oneHand(src.hand, pool, n, rng)
-      // One-hand words are rare; borrow from both languages if needed.
-      if (new Set(words).size < 8) words = oneHand(src.hand, wordPool('mixed', ALL_TIERS), n, rng)
-      break
-    case 'capitals':
-      words = capitals(src.hand, easy, n, rng)
-      break
-    case 'digits':
-      words = digits(src.chars, n, rng)
-      break
-    case 'numberFormats': {
-      const make = src.style === 'long' ? longNumber : src.style === 'money' ? money : numberFormat
-      words = Array.from({ length: n }, (_, i) => (i % 2 === 0 ? make(rng) : pick(easy, rng)))
-      break
-    }
-    case 'numbersInText':
-      words = numbersInText(easy, n, rng)
-      break
-    case 'alternate':
-      words = alternating(pool, n, rng)
-      if (new Set(words).size < 8) words = alternating(wordPool('mixed', ALL_TIERS), n, rng)
-      break
-    case 'symbols':
-      words = symbols(src.chars, wordPool(lang, ['easy']), n, rng)
-      break
-    case 'snippets':
-      words = snippets(src.set, easy, n, rng)
-      break
-    case 'burst':
-      words = burst(wordPool(lang, ['easy']), n, rng)
-      break
-    case 'commonWords': {
-      const l = src.lang ?? lang
-      words = sample(l === 'de' ? COMMON_DE : l === 'en' ? COMMON_EN : [...COMMON_EN, ...COMMON_DE], n, rng)
-      break
-    }
-    case 'sentences':
-      words = sentences(easy, n, rng, src.numbers === true)
-      break
+const unique = (xs: string[]) => [...new Set(xs)]
+
+interface LangData {
+  freq: string[]
+  phrases: string[]
+  grams: string[]
+  // frequency list plus the general word lists, for drills that need many words
+  pool: string[]
+}
+
+const cache = new Map<string, LangData>()
+
+// Everything filtered to what the active layout can type in a lesson.
+export function langData(lang: PathLang): LangData {
+  const key = `${lang}:${activeLayout().id}`
+  const hit = cache.get(key)
+  if (hit) return hit
+  const ok = (w: string) => typeable(w) && typeable(w.toUpperCase())
+  const freq = unique(lang === 'de' ? FREQ_DE : FREQ_EN).filter(ok)
+  const data: LangData = {
+    freq,
+    phrases: unique(lang === 'de' ? PHRASES_DE : PHRASES_EN).filter(ok),
+    grams:
+      lang === 'de' ? [...BIGRAMS_DE, ...TRIGRAMS_DE, ...AFFIXES_DE] : [...BIGRAMS_EN, ...TRIGRAMS_EN, ...AFFIXES_EN],
+    // German general lists are all lowercase, so the German pool stays with the frequency list.
+    pool: lang === 'de' ? freq : unique([...freq, ...wordPool('en', ALL_TIERS)]).filter(ok),
   }
+  cache.set(key, data)
+  return data
+}
+
+export function gramGroups(lang: PathLang): { title: string; grams: string[] }[] {
+  const groups: { title: string; grams: string[] }[] = []
+  const add = (title: string, list: string[]) => {
+    const l = unique(list).filter((g) => typeable(g))
+    for (let i = 0; i < l.length; i += 4) groups.push({ title, grams: l.slice(i, i + 4) })
+  }
+  if (lang === 'de') {
+    add('Letter pairs', BIGRAMS_DE)
+    add('Letter triplets', TRIGRAMS_DE)
+    add('Word parts', AFFIXES_DE)
+  } else {
+    add('Letter pairs', BIGRAMS_EN)
+    add('Letter triplets', TRIGRAMS_EN)
+    add('Word parts', AFFIXES_EN)
+  }
+  return groups
+}
+
+// ---------- Generators for the learning paths ----------
+
+const isLetter = (c: string) => /\p{L}/u.test(c)
+
+// Fragments for brand-new keys. Intro: mostly the new keys alone and in pairs
+// ("fff jjj fjf"); drill: the new keys mixed into groups with the known ones.
+function keyFragments(newKeys: string, known: string, mode: 'intro' | 'drill', count: number, rng: Rng): string[] {
+  const nk = [...newKeys]
+  const all = [...new Set([...known, ...newKeys])].filter((c) => c !== ' ')
+  const out: string[] = []
+  for (let i = 0; i < count; i++) {
+    const len = 2 + int(rng, 3)
+    let w = ''
+    if (mode === 'intro' && i < count * 0.6) {
+      // First repeat one key, then alternate between the new ones.
+      const k = nk[i % nk.length]
+      w = i < nk.length * 2 ? k.repeat(3) : Array.from({ length: len }, () => pick(nk, rng)).join('')
+    } else {
+      for (let j = 0; j < len; j++) w += j === 0 || rng() < 0.4 ? pick(nk, rng) : pick(all, rng)
+    }
+    out.push(w)
+  }
+  return out
+}
+
+// Words typed only with the known letters. Early on, with few letters, there
+// are almost no words, so key fragments fill in.
+function knownWords(
+  chars: string,
+  focus: string,
+  mode: 'words' | 'phrases' | 'rhythm' | 'review',
+  lang: PathLang,
+  count: number,
+  rng: Rng,
+): string[] {
+  const letters = new Set([...chars].filter(isLetter))
+  const fits = (w: string) => [...w].every((c) => c === ' ' || letters.has(c))
+  const d = langData(lang)
+  const words = unique(d.pool.map((w) => w.toLowerCase())).filter((w) => w.length >= 2 && fits(w))
+  if (words.length < 6) {
+    const real = sample(words, Math.floor(count / 3), rng)
+    return shuffle([...real, ...keyFragments(focus || chars, chars, 'drill', count - real.length, rng)], rng)
+  }
+  let out: string[]
+  if (mode === 'phrases') {
+    const phrases = d.phrases.map((p) => p.toLowerCase()).filter(fits)
+    out =
+      phrases.length >= 4
+        ? sample(phrases, Math.ceil(count / 2), rng)
+        : sample(words, Math.ceil(count / 2), rng).map((w) => `${w} ${pick(words, rng)}`)
+  } else if (mode === 'rhythm') {
+    out = burst(words.slice(0, Math.max(12, words.length)), count, rng)
+  } else {
+    const focused = words.filter((w) => [...focus].some((c) => w.includes(c)))
+    // New letters get most of the attention, earlier ones keep their share in review.
+    const share = mode === 'words' ? 0.7 : 0.35
+    out = Array.from({ length: count }, () =>
+      focused.length > 0 && rng() < share ? pick(focused, rng) : pick(words, rng),
+    )
+  }
+  // Learned punctuation shows up the way it does in text.
+  if (chars.includes(',') || chars.includes('.')) {
+    out = out.map((w, i) => {
+      if (chars.includes('.') && i % 7 === 6) return w + '.'
+      if (chars.includes(',') && rng() < 0.1) return w + ','
+      return w
+    })
+  }
+  return out
+}
+
+function wholeWordIn(phrase: string, words: Set<string>): boolean {
+  return phrase.split(' ').some((w) => words.has(w))
+}
+
+function bandText(from: number, to: number, mode: string, lang: PathLang, count: number, rng: Rng): string[] {
+  const d = langData(lang)
+  const band = d.freq.slice(from, to)
+  const before = d.freq.slice(0, to)
+  if (band.length === 0) return sample(d.freq, count, rng)
+  switch (mode) {
+    case 'new':
+      // Every new word at least twice, in mixed order.
+      return shuffle([...band, ...band, ...sample(band, Math.max(0, count - band.length * 2), rng)], rng).slice(
+        0,
+        count,
+      )
+    case 'repeat': {
+      const out: string[] = []
+      while (out.length < count) {
+        const trio = sample(band, 3, rng)
+        out.push(...trio, ...trio)
+      }
+      return out.slice(0, count)
+    }
+    case 'pairs': {
+      const set = new Set(band.map((w) => w.toLowerCase()))
+      const phrases = d.phrases.filter((p) => wholeWordIn(p.toLowerCase(), set))
+      const pairs = band.map((w) => `${pick(before, rng)} ${w}`)
+      return sample(phrases.length >= 4 ? [...phrases, ...pairs] : pairs, Math.ceil(count / 2), rng)
+    }
+    case 'sentences': {
+      const words = [...band, ...band, ...before]
+      const phrases = d.phrases.filter((p) => p.split(' ').every((w) => before.includes(w)))
+      return prose(proseTokens(words, phrases, count, rng), rng)
+    }
+    default:
+      return Array.from({ length: count }, () => (rng() < 0.5 ? pick(band, rng) : pick(before, rng)))
+  }
+}
+
+function phraseText(from: number, to: number, mode: string, lang: PathLang, count: number, rng: Rng): string[] {
+  const all = langData(lang).phrases
+  const group = all.slice(from, to)
+  if (group.length === 0) return sample(all, count, rng)
+  const target = Math.ceil(count / 2)
+  if (mode === 'learn')
+    return shuffle([...group, ...group, ...sample(group, Math.max(0, target - group.length * 2), rng)], rng)
+  if (mode === 'mix') {
+    const earlier = all.slice(0, to)
+    return Array.from({ length: target }, () => (rng() < 0.6 ? pick(group, rng) : pick(earlier, rng)))
+  }
+  // Speed: each phrase three times in a row, as one motion.
+  const out: string[] = []
+  while (out.length < target) {
+    const p = pick(group, rng)
+    out.push(p, p, p)
+  }
+  return out.slice(0, target)
+}
+
+const CONTRACTIONS = [
+  "don't",
+  "can't",
+  "it's",
+  "I'm",
+  "you're",
+  "we're",
+  "they're",
+  "isn't",
+  "won't",
+  "didn't",
+  "that's",
+  "there's",
+  "let's",
+  "I've",
+  "you'll",
+]
+const COMPOUNDS: Record<PathLang, string[]> = {
+  en: [
+    'well-known',
+    'long-term',
+    'e-mail',
+    'self-made',
+    'up-to-date',
+    'part-time',
+    'full-time',
+    'old-fashioned',
+    'one-way',
+    'x-ray',
+    'high-speed',
+    'low-cost',
+  ],
+  de: [
+    'E-Mail',
+    'U-Bahn',
+    'T-Shirt',
+    'S-Bahn',
+    'Ein-Euro-Job',
+    'Hals-Nasen-Ohren',
+    'Berg-und-Tal',
+    'Online-Shop',
+    'Kfz-Steuer',
+    'Max-Planck',
+    'Nord-Süd',
+    'Ost-West',
+  ],
+}
+
+function markToken(mark: string, w: string, lang: PathLang, rng: Rng, w2 = 'and'): string {
+  switch (mark) {
+    case '"':
+      return `"${w}"`
+    case "'":
+      return lang === 'en' ? pick(CONTRACTIONS, rng) : `'${w}'`
+    case '(':
+    case ')':
+      return `(${w})`
+    case '-':
+      return rng() < 0.6 ? pick(COMPOUNDS[lang], rng) : `${w}-${w2}`
+    default:
+      return w + mark
+  }
+}
+
+function punctText(mark: string, mode: string, lang: PathLang, count: number, rng: Rng): string[] {
+  const words = langData(lang).freq.slice(0, 300)
+  if (mode === 'drill') {
+    return Array.from({ length: count }, (_, i) => {
+      const w = pick(words, rng)
+      return i % 2 === 0 ? markToken(mark, w, lang, rng) : w
+    }).filter(typeable)
+  }
+  const out = applyCase(sample(words, count, rng), 'sentence', rng)
+  return out
+    .map((w, i) => (i % 4 === 2 && !/[.,!?]$/.test(w) ? markToken(mark, w, lang, rng, pick(words, rng)) : w))
+    .filter(typeable)
+}
+
+function formatted(style: string, lang: PathLang, rng: Rng): string {
+  const y = 1950 + int(rng, 80)
+  const m = pad(1 + int(rng, 12))
+  const dd = pad(1 + int(rng, 28))
+  switch (style) {
+    case 'year':
+      return String(y)
+    case 'date':
+      return lang === 'de' ? `${dd}.${m}.${y}` : rng() < 0.5 ? `${y}-${m}-${dd}` : `${m}/${dd}/${y}`
+    case 'time':
+      return `${pad(int(rng, 24))}:${pad(int(rng, 60))}`
+    case 'money':
+      return money(rng)
+    case 'percent':
+      return `${int(rng, 100)}${rng() < 0.3 ? '.' + int(rng, 10) : ''}%`
+    case 'long':
+      return longNumber(rng)
+    case 'version':
+      return rng() < 0.5 ? `${int(rng, 10)}.${int(rng, 20)}.${int(rng, 30)}` : `v${1 + int(rng, 9)}.${int(rng, 10)}`
+    default:
+      return numberFormat(rng)
+  }
+}
+
+// Intro: the symbol on its own and next to digits, so the reach is learned
+// before it has to fit into words.
+function symbolIntro(chars: string, count: number, rng: Rng): string[] {
+  const syms = [...chars]
+  return Array.from({ length: count }, (_, i) => {
+    const s = syms[i % syms.length]
+    switch (int(rng, 3)) {
+      case 0:
+        return s + s
+      case 1:
+        return `${int(rng, 10)}${s}`
+      default:
+        return `${s}${int(rng, 100)}`
+    }
+  })
+}
+
+function snippetText(set: SnippetSet, count: number, rng: Rng): string[] {
+  const list = SNIPPETS[set].filter(typeable)
+  return sample(list.length > 0 ? list : ['x = 1'], count, rng)
+}
+
+// Real text: sentences from the common words, optionally with numbers and symbols.
+// Sentence-like text: frequent word combinations mixed with single words reads
+// far more like real language than single words alone.
+function proseTokens(words: string[], phrases: string[], count: number, rng: Rng): string[] {
+  const out: string[] = []
+  let n = 0
+  while (n < count) {
+    const t = phrases.length > 0 && rng() < 0.35 ? pick(phrases, rng) : pick(words, rng)
+    out.push(t)
+    n += t.split(' ').length
+  }
+  return out
+}
+
+// Fewer commas than the generic sentence case: one every dozen words or so.
+function prose(tokens: string[], rng: Rng): string[] {
+  return applyCase(tokens, 'sentence', rng).map((w) => (w.endsWith(',') && rng() < 0.5 ? w.slice(0, -1) : w))
+}
+
+// Real text: sentences from the common words, optionally with numbers and symbols.
+function sentenceText(lang: PathLang, count: number, rng: Rng, numbers: boolean, syms: boolean): string[] {
+  const d = langData(lang)
+  const out = prose(proseTokens(d.freq.slice(0, 500), d.phrases, count, rng), rng).map((w) => {
+    if (numbers && rng() < 0.1) return formatted(pick(['year', 'date', 'time', 'money', 'percent'], rng), lang, rng)
+    if (syms && rng() < 0.08) return markToken(pick(['"', '(', '-', ':'], rng), w, lang, rng, pick(d.freq, rng))
+    return w
+  })
+  return out.filter(typeable)
+}
+
+export function lessonWords(source: LessonSource, lang: PathLang, n: number, rng: Rng): string[] {
+  const d = langData(lang)
+  switch (source.kind) {
+    case 'keys':
+      return keyFragments(source.newKeys, source.known, source.mode, n, rng)
+    case 'known':
+      return knownWords(source.chars, source.focus, source.mode, lang, n, rng)
+    case 'band':
+      return bandText(source.from, source.to, source.mode, lang, n, rng)
+    case 'phrases':
+      return phraseText(source.from, source.to, source.mode, lang, n, rng)
+    case 'ngrams':
+      return ngrams(source.grams, d.freq, d.pool, n, rng)
+    case 'oneHand': {
+      const w = oneHand(source.hand, d.pool, n, rng)
+      return w.length > 0 ? w : oneHand(source.hand, wordPool('en', ALL_TIERS).filter(typeable), n, rng)
+    }
+    case 'alternate': {
+      const w = alternating(d.pool, n, rng)
+      return w.length >= 8 ? w : alternating(wordPool('en', ALL_TIERS).filter(typeable), n, rng)
+    }
+    case 'capitals':
+      return source.hand === 'both'
+        ? applyCase(sample(d.freq.slice(0, 400), n, rng), 'capitalized', rng).map((w, i) =>
+            i % 3 === 2 && lang === 'en' ? w.toLowerCase() : w,
+          )
+        : capitals(source.hand, d.freq, n, rng)
+    case 'punct':
+      return punctText(source.mark, source.mode, lang, n, rng)
+    case 'digits':
+      return digits(source.chars, n, rng)
+    case 'numberFormats':
+      return Array.from({ length: n }, (_, i) =>
+        i % 2 === 0 ? formatted(source.style, lang, rng) : pick(d.freq.slice(0, 200), rng),
+      )
+    case 'numbersInText': {
+      const nums = numbersInText(d.freq.slice(0, 300), n, rng)
+      const ds = source.digits
+      return ds ? nums.map((w) => (/^\d+$/.test(w) ? digits(ds, 1, rng)[0] : w)) : nums
+    }
+    case 'symbols': {
+      const chars = [...source.chars].filter((c) => typeable(c)).join('')
+      if (!chars) return sample(d.freq, n, rng)
+      if (source.mode === 'intro') return symbolIntro(chars, n, rng)
+      if (source.mode === 'drill') return symbols(chars, d.freq.slice(0, 200), n, rng)
+      return sentenceText(lang, n, rng, false, false).map((w, i) => (i % 3 === 1 ? symbols(chars, [w], 1, rng)[0] : w))
+    }
+    case 'snippets':
+      return snippetText(source.set, n, rng)
+    case 'burst':
+      return burst(d.freq.slice(0, 200), n, rng)
+    case 'commonWords':
+      return sample(d.freq.slice(0, source.top), n, rng)
+    case 'sentences':
+      return sentenceText(lang, n, rng, source.numbers === true, source.symbols === true)
+  }
+}
+
+export function lessonText(lesson: Lesson, rng: Rng = Math.random): string {
+  const words = lessonWords(lesson.source, lesson.lang, lesson.words, rng).filter((w) => w && typeable(w))
   return words.join(' ')
+}
+
+// Deterministic text per lesson and variant: a lesson reads the same each time
+// you retry it, like a fixed exercise; "new text" moves to the next variant.
+export function seeded(seed: number): Rng {
+  let a = seed | 0
+  return () => {
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+export function hashId(id: string): number {
+  let h = 2166136261
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619)
+  return h >>> 0
 }

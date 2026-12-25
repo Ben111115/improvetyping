@@ -1,3 +1,5 @@
+import type { LayoutId } from './engine/keyboard'
+
 export type Mode = 'words' | 'timed' | 'weak' | 'lesson'
 export type Language = 'en' | 'de' | 'mixed'
 export type Complexity = 'easy' | 'medium' | 'hard' | 'expert'
@@ -15,6 +17,7 @@ export interface Settings {
   // Count a capital/symbol typed with the same-hand Shift as an error.
   oppositeShift: boolean
   showKeyboard: boolean
+  layout: LayoutId
 }
 
 export interface Keystroke {

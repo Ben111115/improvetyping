@@ -30,6 +30,7 @@ export const defaultSettings: Settings = {
   allowBackspace: true,
   oppositeShift: true,
   showKeyboard: true,
+  layout: 'mine',
 }
 
 export function emptyData(): StoredData {

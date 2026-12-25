@@ -2,9 +2,15 @@
 
 Typing trainer for accuracy and speed. React + TypeScript + Vite, progress stored in localStorage.
 
-- Learn: a 61-lesson path (letters by hand and row, frequent pairs and triplets, word parts, movements,
-  Shift technique incl. ALL CAPS and camelCase, number row and number formats, symbols by finger, paths,
-  email, code and shell, speed work). Lessons pass at 95-97% accuracy plus a target scaled from your pace.
+- Learn: generated learning paths, switchable on the Learn page:
+  - English and Deutsch (about 900 lessons each): keys from zero, two at a time with their fingers, then
+    capitals and punctuation, the most frequent words in small bands with word-combination and letter-pattern
+    lessons in between, number row, movements, symbols, real text and mastery.
+  - Numbers & symbols (about 120 lessons): digits by finger pair, number formats, the symbols above the
+    numbers, pinky and punctuation keys, and real-world syntax (email, paths, code, shell).
+  Lessons pass at 90-96% accuracy plus a target scaled from your pace. Progress is kept per path and layout.
+- Keyboard layouts: My layout (US with umlauts on AltGr), US QWERTY and Deutsch QWERTZ. The keyboard guide,
+  heatmap and lessons follow the chosen layout; on My layout and US the lessons leave out ä ö ü ß.
 - Pace: starts a bit under your recent speed, climbs 1-2 wpm with each pass up to your goal, and eases
   off after a few accurate-but-slow runs. Adjustable by hand.
 - Opposite-hand Shift: capitals and symbols typed with the same-hand Shift count as errors (togglable,
