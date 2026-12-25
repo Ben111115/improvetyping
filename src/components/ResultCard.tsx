@@ -1,6 +1,7 @@
 import { ERROR_LABELS, type ErrorKind } from '../engine/keyboard'
 import { avgLatency, bigramStatsFrom, errorKindsFrom } from '../engine/metrics'
 import type { Keystroke, SessionRecord } from '../types'
+import { Stars } from './Rewards'
 
 interface LessonOutcome {
   goalWpm: number
@@ -15,6 +16,11 @@ interface Props {
   lesson?: LessonOutcome
   onNext?: () => void
   onRetry?: () => void
+  xp?: number
+  // lesson stars from this run
+  stars?: number
+  // the lesson's target at your goal speed, for the third star
+  goalWpm?: number
 }
 
 // Accuracy is checked first: speed built on errors has to be unlearned later.
@@ -40,7 +46,7 @@ function missedSequences(strokes: Keystroke[]) {
   return [...counts.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 8)
 }
 
-export function ResultCard({ record, strokes, best, lesson, onNext, onRetry }: Props) {
+export function ResultCard({ record, strokes, best, lesson, onNext, onRetry, xp, stars, goalWpm }: Props) {
   const missed = missedSequences(strokes)
   const kinds = Object.entries(errorKindsFrom(strokes)).sort((a, b) => b[1] - a[1]) as [ErrorKind, number][]
   const slowPairs = Object.entries(bigramStatsFrom(strokes))
@@ -64,6 +70,25 @@ export function ResultCard({ record, strokes, best, lesson, onNext, onRetry }: P
               </button>
             )}
           </div>
+        </div>
+      )}
+      {(xp !== undefined || stars !== undefined) && (
+        <div className="result-rewards">
+          {stars !== undefined && (
+            <span className="result-stars">
+              <Stars n={stars} size="lg" />
+              <span className="muted">
+                {stars === 0
+                  ? 'Pass for the first star'
+                  : stars === 1
+                    ? `Pass at ${Math.max(98, (lesson?.accuracy ?? 0) + 2)}% accuracy for the second star`
+                    : stars === 2
+                      ? `${goalWpm} wpm earns the third star`
+                      : 'All three stars'}
+              </span>
+            </span>
+          )}
+          {xp !== undefined && <span className="result-xp">+{xp} XP</span>}
         </div>
       )}
       <div className="result-main">

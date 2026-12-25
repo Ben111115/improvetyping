@@ -12,7 +12,6 @@ interface Props {
   transitionStats: StatMap
   errorKinds: Counts
   shiftStats: StatMap
-  onReset: () => void
 }
 
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0)
@@ -89,7 +88,6 @@ export function Stats({
   transitionStats,
   errorKinds,
   shiftStats,
-  onReset,
 }: Props) {
   const sequences = [
     ...weakest(trigramStats, { minAttempts: 3, limit: 5 }),
@@ -142,15 +140,6 @@ export function Stats({
       <ShiftCard shiftStats={shiftStats} />
 
       <KeyboardHeatmap keyStats={keyStats} shiftStats={shiftStats} />
-
-      <button
-        className="danger"
-        onClick={() => {
-          if (confirm('Delete all runs and key statistics?')) onReset()
-        }}
-      >
-        Reset all data
-      </button>
     </div>
   )
 }

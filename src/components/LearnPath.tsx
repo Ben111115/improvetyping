@@ -14,6 +14,8 @@ import {
   type PathId,
 } from '../course/lessons'
 import { LAYOUTS, type LayoutId } from '../engine/keyboard'
+import { lessonStars } from '../game/rewards'
+import { Stars } from './Rewards'
 import { Segmented } from './Segmented'
 
 interface Props {
@@ -27,14 +29,6 @@ interface Props {
   onSkipBasics: (skip: boolean) => void
   onLayout: (id: LayoutId) => void
   onWeakSpots: () => void
-}
-
-function Check() {
-  return (
-    <svg className="tile-check" viewBox="0 0 10 10" aria-label="passed">
-      <path d="M1.5 5.4 4 7.8 8.5 2.4" />
-    </svg>
-  )
 }
 
 function Ring({ value }: { value: number }) {
@@ -253,21 +247,23 @@ export function LearnPath({
                 {section.units.map((unit) => (
                   <div className="unit-row" key={unit.id}>
                     <span className="unit-title">{unit.title}</span>
-                    <div className="tiles">
+                    <div className="ltiles">
                       {unit.lessons.map((l) => {
                         const p = lessonProgress(course, path, l.id)
                         const state = lessonState(course, path, l.id)
-                        const cls = ['tile', state, `kind-${l.kind}`]
+                        const stars = lessonStars(course, path, l)
+                        // Passed is done; goal speed only adds the third star.
+                        const cls = ['ltile', state === 'mastered' ? 'passed' : state, `kind-${l.kind}`]
                         if (l === next) cls.push('current')
                         return (
                           <button
                             key={l.id}
                             className={cls.join(' ')}
                             onClick={() => onStart(l)}
-                            title={`${l.n}. ${l.title}: ${l.focus}\nTarget ${targetWpm(l, pace)} wpm at ${l.accuracy}%${p ? `\nBest ${Math.round(p.bestWpm)} wpm` : ''}`}
+                            title={`${l.n}. ${l.title}: ${l.focus}\nTarget ${targetWpm(l, pace)} wpm at ${l.accuracy}%${p ? `\nBest ${Math.round(p.bestWpm)} wpm` : ''}${stars ? `\n${stars} of 3 stars` : ''}`}
                           >
-                            {l.n}
-                            {(state === 'passed' || state === 'mastered') && <Check />}
+                            <span className="tile-n">{l.n}</span>
+                            {stars > 0 && <Stars n={stars} />}
                           </button>
                         )
                       })}
@@ -281,8 +277,19 @@ export function LearnPath({
       })}
 
       <p className="legend-line">
-        <span className="tile-dot kind-test" /> unit test <span className="tile-dot passed" /> passed{' '}
-        <span className="tile-dot mastered" /> typed at your goal speed ({goal} wpm)
+        <span className="tile-dot passed" /> passed
+        <span className="legend-stars">
+          <Stars n={1} />
+        </span>
+        passed
+        <span className="legend-stars">
+          <Stars n={2} />
+        </span>
+        98%+ accuracy
+        <span className="legend-stars">
+          <Stars n={3} />
+        </span>
+        at your goal speed ({goal} wpm) <span className="tile-dot kind-test" /> unit test
       </p>
     </div>
   )

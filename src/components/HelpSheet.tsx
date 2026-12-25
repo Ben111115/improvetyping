@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { Stars } from './Rewards'
 
 interface Props {
   open: boolean
@@ -16,14 +17,10 @@ function Row({ sample, children }: { sample: ReactNode; children: ReactNode }) {
 
 const ch = (cls: string, text: string) => <span className={`ch ${cls}`}>{text}</span>
 const key = (cls: string, text = '') => <span className={`gk help-key ${cls}`}>{text}</span>
-const tile = (cls: string, n: number, check = false) => (
-  <span className={`tile help-tile ${cls}`}>
-    {n}
-    {check && (
-      <svg className="tile-check" viewBox="0 0 10 10" aria-hidden>
-        <path d="M1.5 5.4 4 7.8 8.5 2.4" />
-      </svg>
-    )}
+const tile = (cls: string, n: number, stars = 0) => (
+  <span className={`ltile help-tile ${cls}`}>
+    <span className="tile-n">{n}</span>
+    {stars > 0 && <Stars n={stars} />}
   </span>
 )
 
@@ -108,8 +105,9 @@ export function HelpSheet({ open, onClose }: Props) {
           <h3>Learning path</h3>
           <Row sample={tile('current', 4)}>Up next. Press Enter to start.</Row>
           <Row sample={tile('started', 5)}>Tried, not passed yet.</Row>
-          <Row sample={tile('passed', 2, true)}>Passed at your current pace.</Row>
-          <Row sample={tile('mastered', 1, true)}>Typed at your goal speed.</Row>
+          <Row sample={tile('passed', 1, 1)}>Passed: speed and accuracy reached at your current pace.</Row>
+          <Row sample={tile('passed', 2, 2)}>Second star: passed with 98% accuracy or more.</Row>
+          <Row sample={tile('passed', 3, 3)}>Third star: typed at your goal speed. Something to come back for.</Row>
           <Row sample={tile('kind-test', 6)}>Test at the end of a unit.</Row>
           <p>
             A lesson passes with its accuracy (90-96%) and a target speed scaled from your <b>pace</b>. The pace rises
