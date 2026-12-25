@@ -1137,8 +1137,11 @@ h2 {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 0.75rem 1.5rem;
+}
+
+.path-bar > :nth-child(2) {
+  margin-left: auto;
 }
 
 .layout-pick {
@@ -1256,8 +1259,15 @@ h2 {
   gap: 0.375rem;
 }
 
-/* One tile per lesson: outline for new, tint for started, green when passed. */
+/* One tile per lesson: plain when new, tinted once started, green with a check when passed. */
 .tile {
+  position: relative;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  padding: 0;
   width: 2.5rem;
   height: 2.25rem;
   border: 0;
@@ -1281,12 +1291,7 @@ h2 {
   transform: scale(0.94);
 }
 
-.tile.kind-intro {
-  box-shadow:
-    inset 0 -3px 0 var(--accent),
-    inset 0 0 0 1px var(--grid);
-}
-
+/* The last lesson of a unit tests it. */
 .tile.kind-test {
   box-shadow:
     inset 0 -3px 0 var(--warn),
@@ -1294,17 +1299,36 @@ h2 {
 }
 
 .tile.started {
-  background: color-mix(in oklch, var(--accent) 12%, var(--surface-2));
+  background: var(--fill);
 }
 
 .tile.passed {
-  background: color-mix(in oklch, var(--green) 22%, var(--surface-2));
-  color: var(--text);
+  background: color-mix(in oklch, var(--green) 14%, var(--surface-2));
+  box-shadow: none;
+  color: color-mix(in oklch, var(--green) 60%, var(--text));
 }
 
 .tile.mastered {
   background: var(--green);
+  box-shadow: none;
   color: #fff;
+}
+
+/* A test keeps its marker once passed. */
+.tile.passed.kind-test,
+.tile.mastered.kind-test {
+  box-shadow: inset 0 -3px 0 color-mix(in oklch, var(--warn) 70%, transparent);
+}
+
+.tile-check {
+  width: 0.55rem;
+  height: 0.55rem;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .tile.current {
@@ -1333,12 +1357,6 @@ h2 {
   margin-left: 0.5rem;
 }
 
-.tile-dot.kind-intro {
-  box-shadow:
-    inset 0 -3px 0 var(--accent),
-    inset 0 0 0 1px var(--grid);
-}
-
 .tile-dot.kind-test {
   box-shadow:
     inset 0 -3px 0 var(--warn),
@@ -1346,11 +1364,13 @@ h2 {
 }
 
 .tile-dot.passed {
-  background: color-mix(in oklch, var(--green) 22%, var(--surface-2));
+  background: color-mix(in oklch, var(--green) 14%, var(--surface-2));
+  box-shadow: none;
 }
 
 .tile-dot.mastered {
   background: var(--green);
+  box-shadow: none;
 }
 
 .lesson-n {
@@ -1496,6 +1516,159 @@ h2 {
   }
   .hero-goal {
     grid-column: 1 / -1;
+  }
+}
+
+/* ---------- Game ---------- */
+
+.game {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.game-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.game-head h2 {
+  margin: 0;
+  letter-spacing: -0.02em;
+}
+
+.game-head p {
+  margin: 0.15rem 0 0;
+}
+
+.game-hud {
+  display: flex;
+  align-items: baseline;
+  gap: 1.75rem;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.game-hud b {
+  font-size: 1.375rem;
+  color: var(--text);
+  margin-right: 0.2rem;
+}
+
+.lives {
+  display: inline-flex;
+  gap: 0.3rem;
+}
+
+.lives i {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  background: var(--fill-strong);
+  transition: background-color 200ms ease;
+}
+
+.lives i.on {
+  background: var(--wrong);
+}
+
+.game-field {
+  position: relative;
+  height: min(60vh, 32rem);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+/* Ground line the words must not reach. */
+.game-field::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, color-mix(in oklch, var(--wrong) 50%, transparent), transparent);
+}
+
+/* Remounted on every miss, so it flashes once. */
+.game-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--wrong-bg);
+  opacity: 0;
+  animation: flash 260ms ease-out;
+}
+
+@keyframes flash {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.drop {
+  position: absolute;
+  top: 0;
+  padding: 0.2rem 0.55rem;
+  border-radius: 8px;
+  background: var(--fill);
+  font:
+    500 1.125rem ui-monospace,
+    'SF Mono',
+    Menlo,
+    monospace;
+  color: var(--text);
+  white-space: nowrap;
+  will-change: transform;
+}
+
+.drop.active {
+  background: color-mix(in oklch, var(--accent) 14%, var(--surface-1));
+  box-shadow: 0 0 0 2px var(--accent);
+  z-index: 1;
+}
+
+.drop-done {
+  color: var(--accent);
+}
+
+.game-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background: color-mix(in oklch, var(--surface-1) 78%, transparent);
+  backdrop-filter: blur(12px) saturate(160%);
+  animation: fade 200ms ease;
+  z-index: 2;
+}
+
+.game-overlay .btn {
+  margin-top: 0.75rem;
+}
+
+.game-score {
+  font-size: 3.5rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .game-overlay {
+    background: var(--surface-1);
+    backdrop-filter: none;
   }
 }
 

@@ -88,8 +88,16 @@ export const PATHS: { id: PathId; label: string; title: string }[] = [
   { id: 'numsym', label: 'Numbers & symbols', title: 'Numbers and symbols' },
 ]
 
+// Looked up for every tile on the Learn page, so indexed once per path.
+const index = new WeakMap<Path, Map<string, Lesson>>()
+
 export function lessonById(path: Path, id: string): Lesson | undefined {
-  return path.lessons.find((l) => l.id === id)
+  let m = index.get(path)
+  if (!m) {
+    m = new Map(path.lessons.map((l) => [l.id, l]))
+    index.set(path, m)
+  }
+  return m.get(id)
 }
 
 export function nextLesson(path: Path, id: string): Lesson | undefined {
@@ -105,6 +113,8 @@ export interface LessonProgress {
   bestAccuracy: number
   // highest pace this lesson was passed at; 0 if never
   passedPace: number
+  // fastest run that also met the accuracy bar
+  bestCleanWpm?: number
 }
 
 export type TrackProgress = Record<string, LessonProgress>
@@ -117,6 +127,8 @@ export interface CourseProgress {
   // runs in a row that were accurate but under the target
   slowStreak: number
   path: PathId
+  // already touch types: language paths start after the key lessons
+  skipBasics?: boolean
   tracks: Record<string, TrackProgress>
 }
 
@@ -192,6 +204,7 @@ export function recordRun(
           bestWpm: Math.max(p.bestWpm, wpm),
           bestAccuracy: Math.max(p.bestAccuracy, accuracy),
           passedPace: ok ? Math.max(p.passedPace, course.pace) : p.passedPace,
+          bestCleanWpm: Math.max(cleanWpm(p, lesson), accuracy >= lesson.accuracy ? wpm : 0),
         },
       },
     },
@@ -204,11 +217,22 @@ export function lessonProgress(course: CourseProgress, path: Path, id: string): 
   return track(course, path)[id]
 }
 
+// Saves from before bestCleanWpm only know the best speed and best accuracy.
+function cleanWpm(p: LessonProgress, lesson: Lesson): number {
+  return p.bestCleanWpm ?? (p.bestAccuracy >= lesson.accuracy ? p.bestWpm : 0)
+}
+
+// Mastered means a passed lesson typed at the goal's target, however low
+// the pace was at the time.
 export function lessonState(course: CourseProgress, path: Path, id: string): LessonState {
   const p = track(course, path)[id]
   if (!p) return 'new'
-  if (p.passedPace >= course.goalWpm) return 'mastered'
-  return p.passedPace > 0 ? 'passed' : 'started'
+  if (p.passedPace === 0) return 'started'
+  const lesson = lessonById(path, id)
+  if (p.passedPace >= course.goalWpm || (lesson && cleanWpm(p, lesson) >= targetWpm(lesson, course.goalWpm))) {
+    return 'mastered'
+  }
+  return 'passed'
 }
 
 export function isPassed(course: CourseProgress, path: Path, id: string): boolean {
@@ -237,6 +261,7 @@ export function migrateCourse(raw: unknown, recentWpm: number[]): CourseProgress
     pace: clampPace(c.pace ?? base.pace, goal),
     slowStreak: c.slowStreak ?? 0,
     path: c.path && PATHS.some((p) => p.id === c.path) ? c.path : 'en',
+    skipBasics: c.skipBasics ?? false,
     tracks: c.tracks ?? {},
   }
 }

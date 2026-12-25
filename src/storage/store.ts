@@ -17,6 +17,7 @@ export interface StoredData {
   // keyed by the Shift key that should have been used ('L' / 'R')
   shiftStats: StatMap
   course: CourseProgress
+  gameBest?: number
 }
 
 export const defaultSettings: Settings = {
