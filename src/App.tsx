@@ -1,14 +1,27 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { HelpSheet } from './components/HelpSheet'
 import { LearnPath } from './components/LearnPath'
 import { Practice } from './components/Practice'
 import { Segmented } from './components/Segmented'
 import { SettingsPanel } from './components/SettingsPanel'
 import { Stats } from './components/Stats'
-import { WordRain } from './components/WordRain'
+import { GamesHub } from './components/games/GamesHub'
+import { RewardsChip, Toasts, type Toast } from './components/Rewards'
+import { RewardsPanel, StartOver } from './components/RewardsPanel'
 import { buildPath } from './course/curriculum'
-import { clampPace, lessonById, nextLesson, recordRun, targetWpm, upNext } from './course/lessons'
+import { clampPace, lessonById, nextLesson, passes, recordRun, targetWpm, upNext } from './course/lessons'
 import { setLayout } from './engine/keyboard'
+import {
+  DAILY_GOAL_SEC,
+  addPractice,
+  applyGame,
+  grantBadges,
+  levelOf,
+  newBadges,
+  sessionXp,
+  streak,
+  type GameResult,
+} from './game/rewards'
 import {
   bigramStatsFrom,
   errorKindsFrom,
@@ -19,7 +32,7 @@ import {
   transitionStatsFrom,
   trigramStatsFrom,
 } from './engine/metrics'
-import { clear, emptyData, load, save } from './storage/store'
+import { clear, emptyData, load, save, type StoredData } from './storage/store'
 import type { Keystroke, SessionRecord } from './types'
 
 type Tab = 'learn' | 'practice' | 'game' | 'stats'
@@ -27,7 +40,7 @@ type Tab = 'learn' | 'practice' | 'game' | 'stats'
 const TABS = [
   { value: 'learn' as const, label: 'Learn' },
   { value: 'practice' as const, label: 'Practice' },
-  { value: 'game' as const, label: 'Game' },
+  { value: 'game' as const, label: 'Games' },
   { value: 'stats' as const, label: 'Progress' },
 ]
 
@@ -36,6 +49,10 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('learn')
   const [lessonId, setLessonId] = useState<string | null>(null)
   const [help, setHelp] = useState(false)
+  const [toasts, setToasts] = useState<Toast[]>([])
+  const [gain, setGain] = useState<{ amount: number; key: number } | null>(null)
+  const seq = useRef(0)
+  const dropToast = useCallback((id: number) => setToasts((ts) => ts.filter((t) => t.id !== id)), [])
   // Bumped to force a fresh run after settings change or data reset.
   const [runKey, setRunKey] = useState(0)
 
@@ -48,10 +65,39 @@ export default function App() {
   const path = buildPath(data.course.path, data.course.skipBasics)
   const lesson = lessonId ? lessonById(path, lessonId) : undefined
 
+  // Applies XP and practice time, grants badges and announces what changed.
+  // Works from the current data, not a state updater, so toasts fire exactly once.
+  const commit = (next: StoredData, xp: number, game?: GameResult, extra: Omit<Toast, 'id'>[] = []) => {
+    const before = data.rewards
+    const found = newBadges({ rewards: next.rewards, sessions: next.sessions, course: next.course, path, game })
+    const rewards = grantBadges(next.rewards, found)
+    setData({ ...next, rewards })
+    const news: Omit<Toast, 'id'>[] = [...extra]
+    const lv = levelOf(rewards.xp).level
+    if (lv > levelOf(before.xp).level)
+      news.push({ kind: 'level', title: `Level ${lv}`, body: 'Keep going: every word counts.' })
+    const was = streak(before).today
+    const now = streak(rewards)
+    if (was < DAILY_GOAL_SEC && now.today >= DAILY_GOAL_SEC) {
+      news.push({
+        kind: 'streak',
+        title: `Daily goal reached`,
+        body: `${now.current} ${now.current === 1 ? 'day' : 'days'} in a row.`,
+      })
+    }
+    for (const b of found) news.push({ kind: 'badge', title: `Badge: ${b.title}`, body: b.description })
+    if (news.length) setToasts((ts) => [...ts, ...news.map((t) => ({ ...t, id: ++seq.current }))])
+    setGain({ amount: xp, key: ++seq.current })
+  }
+
   const onComplete = (record: SessionRecord, strokes: Keystroke[]) => {
-    setData((d) => {
-      const l = record.lessonId ? lessonById(path, record.lessonId) : undefined
-      return {
+    const d = data
+    const l = record.lessonId ? lessonById(path, record.lessonId) : undefined
+    const passed = l !== undefined && passes(l, d.course.pace, record.wpm, record.accuracy)
+    const atGoal = l !== undefined && passed && record.wpm >= targetWpm(l, d.course.goalWpm)
+    const xp = sessionXp(record, passed, atGoal)
+    commit(
+      {
         ...d,
         sessions: [...d.sessions, record],
         keyStats: mergeStats(d.keyStats, keyStatsFrom(strokes)),
@@ -61,8 +107,16 @@ export default function App() {
         errorKinds: mergeCounts(d.errorKinds, errorKindsFrom(strokes)),
         shiftStats: mergeStats(d.shiftStats, shiftStatsFrom(strokes)),
         course: l ? recordRun(d.course, path, l, record.wpm, record.accuracy) : d.course,
-      }
-    })
+        rewards: addPractice({ ...d.rewards, xp: d.rewards.xp + xp }, record.durationSec),
+      },
+      xp,
+    )
+  }
+
+  const onGame = (g: GameResult) => {
+    const { rewards, xp, newBest } = applyGame(data.rewards, g)
+    const extra: Omit<Toast, 'id'>[] = newBest ? [{ kind: 'best', title: 'New personal best', body: `${g.score}` }] : []
+    commit({ ...data, rewards }, xp, g, extra)
   }
 
   const best = data.sessions.reduce((m, s) => Math.max(m, s.wpm), 0)
@@ -87,6 +141,7 @@ export default function App() {
       pace={data.course.pace}
       onNext={following ? () => setLessonId(following.id) : undefined}
       onHelp={() => setHelp(true)}
+      goalWpm={data.course.goalWpm}
     />
   )
 
@@ -106,12 +161,21 @@ export default function App() {
               setLessonId(null)
             }}
           />
+          <RewardsChip
+            rewards={data.rewards}
+            gain={gain}
+            onClick={() => {
+              setTab('stats')
+              setLessonId(null)
+            }}
+          />
           <button className="help-button" onClick={() => setHelp(true)} aria-label="What the colours mean">
             ?
           </button>
         </div>
       </header>
       <HelpSheet open={help} onClose={() => setHelp(false)} />
+      <Toasts toasts={toasts} onDone={dropToast} />
 
       <main>
         {tab === 'learn' &&
@@ -168,13 +232,10 @@ export default function App() {
         )}
 
         {tab === 'game' && (
-          <WordRain
-            best={data.gameBest ?? 0}
-            defaultLang={data.course.path === 'de' ? 'de' : 'en'}
-            onScore={(score) => setData((d) => ({ ...d, gameBest: Math.max(d.gameBest ?? 0, score) }))}
-          />
+          <GamesHub rewards={data.rewards} defaultLang={data.course.path === 'de' ? 'de' : 'en'} onFinish={onGame} />
         )}
 
+        {tab === 'stats' && <RewardsPanel rewards={data.rewards} />}
         {tab === 'stats' && (
           <Stats
             sessions={data.sessions}
@@ -184,10 +245,16 @@ export default function App() {
             transitionStats={data.transitionStats}
             errorKinds={data.errorKinds}
             shiftStats={data.shiftStats}
-            onReset={() => {
+          />
+        )}
+        {tab === 'stats' && (
+          <StartOver
+            onConfirm={() => {
               clear()
               setData({ ...emptyData(), settings: data.settings })
+              setLessonId(null)
               setRunKey((k) => k + 1)
+              setTab('learn')
             }}
           />
         )}

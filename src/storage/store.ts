@@ -1,5 +1,6 @@
 import { emptyCourse, migrateCourse, type CourseProgress } from '../course/lessons'
 import type { Counts } from '../engine/metrics'
+import { emptyRewards, type Rewards } from '../game/rewards'
 import type { SessionRecord, Settings, StatMap } from '../types'
 
 const KEY = 'typing-trainer:v1'
@@ -17,7 +18,7 @@ export interface StoredData {
   // keyed by the Shift key that should have been used ('L' / 'R')
   shiftStats: StatMap
   course: CourseProgress
-  gameBest?: number
+  rewards: Rewards
 }
 
 export const defaultSettings: Settings = {
@@ -46,6 +47,7 @@ export function emptyData(): StoredData {
     errorKinds: {},
     shiftStats: {},
     course: emptyCourse(),
+    rewards: emptyRewards(),
   }
 }
 
@@ -53,12 +55,13 @@ export function load(): StoredData {
   try {
     const raw = localStorage.getItem(KEY)
     if (!raw) return emptyData()
-    const parsed = JSON.parse(raw) as Partial<StoredData>
+    const parsed = JSON.parse(raw) as Partial<StoredData> & { gameBest?: number }
     if (parsed.version !== 1) return emptyData()
     return {
       ...emptyData(),
       ...parsed,
       settings: { ...defaultSettings, ...parsed.settings },
+      rewards: migrateRewards(parsed),
       course: migrateCourse(
         parsed.course,
         (parsed.sessions ?? []).slice(-10).map((s) => s.wpm),
@@ -67,6 +70,13 @@ export function load(): StoredData {
   } catch {
     return emptyData()
   }
+}
+
+// Rewards were added later; the first game only kept a best score.
+function migrateRewards(parsed: Partial<StoredData> & { gameBest?: number }): Rewards {
+  const r = { ...emptyRewards(), ...parsed.rewards }
+  if (parsed.gameBest && !r.games.rain) r.games = { ...r.games, rain: { best: parsed.gameBest, plays: 1 } }
+  return r
 }
 
 export function save(data: StoredData): void {

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { hashId, lessonText, seeded } from '../course/generate'
 import { passes, targetWpm, type Lesson } from '../course/lessons'
 import { generateText } from '../engine/generator'
+import { sessionXp } from '../game/rewards'
 import type { ShiftState } from '../engine/keyboard'
 import { accuracy, correctChars, drillTargets, wpm } from '../engine/metrics'
 import {
@@ -33,6 +34,8 @@ interface Props {
   // Called from the result screen when a lesson was passed.
   onNext?: () => void
   onHelp?: () => void
+  // where the pace stops: the third star is for typing a lesson at this speed
+  goalWpm?: number
 }
 
 interface Run {
@@ -47,6 +50,8 @@ interface Result {
   // fixed when the run ends: the pace moves right after, which must not change the verdict
   target: number | null
   passed: boolean
+  xp: number
+  stars: number
 }
 
 const TIMED_CHUNK = 60
@@ -95,6 +100,7 @@ export function Practice({
   pace = 30,
   onNext,
   onHelp,
+  goalWpm = 60,
 }: Props) {
   const variant = useRef(0)
   const [run, setRun] = useState(() => makeRun(settings, keyStats, bigramStats, trigramStats, lesson))
@@ -127,12 +133,17 @@ export function Practice({
     setRun((r) => ({ ...r, session: next }))
     if (isFinished(next) && !isFinished(prev)) {
       const record = toRecord(next, settings, lesson)
+      const ok = lesson !== undefined && passes(lesson, pace, record.wpm, record.accuracy)
+      const atGoal = lesson !== undefined && ok && record.wpm >= targetWpm(lesson, goalWpm)
+      const clean = lesson !== undefined && record.accuracy >= Math.max(98, lesson.accuracy + 2)
       setResult({
         record,
         strokes: next.strokes,
         best,
         target: lesson ? targetWpm(lesson, pace) : null,
-        passed: lesson !== undefined && passes(lesson, pace, record.wpm, record.accuracy),
+        passed: ok,
+        xp: sessionXp(record, ok, atGoal),
+        stars: !ok ? 0 : atGoal ? 3 : clean ? 2 : 1,
       })
       onComplete(record, next.strokes)
     }
@@ -220,6 +231,9 @@ export function Practice({
             lesson && result.target !== null ? { goalWpm: result.target, accuracy: lesson.accuracy, passed } : undefined
           }
           onNext={passed ? onNext : undefined}
+          xp={result.xp}
+          stars={lesson ? result.stars : undefined}
+          goalWpm={lesson ? targetWpm(lesson, goalWpm) : undefined}
           onRetry={() => restart(false)}
         />
       ) : (
