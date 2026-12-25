@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { HelpSheet } from './components/HelpSheet'
 import { LearnPath } from './components/LearnPath'
 import { Practice } from './components/Practice'
 import { Segmented } from './components/Segmented'
@@ -34,6 +35,7 @@ export default function App() {
   const [data, setData] = useState(load)
   const [tab, setTab] = useState<Tab>('learn')
   const [lessonId, setLessonId] = useState<string | null>(null)
+  const [help, setHelp] = useState(false)
   // Bumped to force a fresh run after settings change or data reset.
   const [runKey, setRunKey] = useState(0)
 
@@ -84,6 +86,7 @@ export default function App() {
       lesson={tab === 'learn' ? lesson : undefined}
       pace={data.course.pace}
       onNext={following ? () => setLessonId(following.id) : undefined}
+      onHelp={() => setHelp(true)}
     />
   )
 
@@ -93,16 +96,22 @@ export default function App() {
         <h1>
           type<span>drill</span>
         </h1>
-        <Segmented
-          label="Section"
-          value={tab}
-          options={TABS}
-          onChange={(t) => {
-            setTab(t)
-            setLessonId(null)
-          }}
-        />
+        <div className="topbar-right">
+          <Segmented
+            label="Section"
+            value={tab}
+            options={TABS}
+            onChange={(t) => {
+              setTab(t)
+              setLessonId(null)
+            }}
+          />
+          <button className="help-button" onClick={() => setHelp(true)} aria-label="What the colours mean">
+            ?
+          </button>
+        </div>
       </header>
+      <HelpSheet open={help} onClose={() => setHelp(false)} />
 
       <main>
         {tab === 'learn' &&
