@@ -1,75 +1,83 @@
-import { fingerHint, requiredShift, type ShiftState } from '../engine/keyboard'
+import {
+  activeLayout,
+  fingerHint,
+  keyPos,
+  needsAltGr,
+  requiredShift,
+  type KeyDef,
+  type ShiftState,
+} from '../engine/keyboard'
 
-// [base, shifted] pairs, US QWERTY, with modifier keys at their real widths (in key units).
-type Key = { base: string; shifted?: string; label?: string; w?: number; id?: string }
+// A key on screen: a layout key, or a modifier with its width in key units.
+type Cap = { key?: KeyDef; label?: string; w?: number; id: string }
 
-const pairs = (s: string): Key[] => s.split(' ').map((p) => ({ base: p[0], shifted: p[1] }))
+const mod = (id: string, label: string, w: number): Cap => ({ id, label, w })
 
-const ROWS: Key[][] = [
-  [...pairs('`~ 1! 2@ 3# 4$ 5% 6^ 7& 8* 9( 0) -_ =+'), { base: '', label: 'delete', w: 2, id: 'bksp' }],
-  [
-    { base: '', label: 'tab', w: 1.5, id: 'tab' },
-    ...pairs('qQ wW eE rR tT yY uU iI oO pP [{ ]}'),
-    { base: '\\', shifted: '|', w: 1.5 },
-  ],
-  [
-    { base: '', label: 'caps', w: 1.75, id: 'caps' },
-    ...pairs('aA sS dD fF gG hH jJ kK lL ;: \'"'),
-    { base: '', label: 'return', w: 2.25, id: 'ret' },
-  ],
-  [
-    { base: '', label: 'shift', w: 2.25, id: 'shiftL' },
-    ...pairs('zZ xX cC vV bB nN mM ,< .> /?'),
-    { base: '', label: 'shift', w: 2.75, id: 'shiftR' },
-  ],
-]
-
-// Umlauts sit on their AltGr base key.
-const BASE_OF: Record<string, string> = { ä: 'a', ö: 'o', ü: 'u', Ä: 'a', Ö: 'o', Ü: 'u' }
-
-function baseKey(ch: string): string {
-  return BASE_OF[ch] ?? ch.toLowerCase()
+// Rows with modifiers at their real widths; every row adds up to 15 units.
+function caps(): Cap[][] {
+  const { rows, iso } = activeLayout()
+  const keys = rows.map((r) => r.map((key): Cap => ({ key, id: `${key.row}-${key.col}` })))
+  if (iso) {
+    return [
+      [...keys[0], mod('bksp', 'delete', 2)],
+      [mod('tab', 'tab', 1.5), ...keys[1], mod('ret1', 'return', 1.5)],
+      [mod('caps', 'caps', 1.75), ...keys[2], mod('ret2', '', 1.25)],
+      [mod('shiftL', 'shift', 1.25), ...keys[3], mod('shiftR', 'shift', 2.75)],
+    ]
+  }
+  const r1 = keys[1].map((c, i, a) => (i === a.length - 1 ? { ...c, w: 1.5 } : c))
+  return [
+    [...keys[0], mod('bksp', 'delete', 2)],
+    [mod('tab', 'tab', 1.5), ...r1],
+    [mod('caps', 'caps', 1.75), ...keys[2], mod('ret', 'return', 2.25)],
+    [mod('shiftL', 'shift', 2.25), ...keys[3], mod('shiftR', 'shift', 2.75)],
+  ]
 }
 
 interface Props {
   next: string | null
   held: ShiftState
+  // tint every key by the finger that types it
+  fingers?: boolean
+  // keys a lesson introduces, outlined
+  highlight?: string[]
 }
 
-export function KeyboardGuide({ next, held }: Props) {
-  const target = next === null ? null : baseKey(next)
-  const shiftedTarget = next !== null ? ROWS.flat().find((k) => k.shifted === next) : undefined
+export function KeyboardGuide({ next, held, fingers, highlight }: Props) {
+  const target = next === null ? undefined : keyPos(next)
   const req = next === null ? null : requiredShift(next)
+  const altgr = next !== null && needsAltGr(next)
   const hint = next === null ? null : fingerHint(next)
+  const marked = new Set((highlight ?? []).map((c) => keyPos(c)).filter(Boolean))
+  const hasAltGr = activeLayout().id !== 'us'
 
-  const isTarget = (k: Key) => k.base !== '' && (k === shiftedTarget || k.base === target)
-  const isHeld = (k: Key) =>
-    (k.id === 'shiftL' && (held === 'L' || held === 'both')) || (k.id === 'shiftR' && (held === 'R' || held === 'both'))
-  const isReq = (k: Key) => (k.id === 'shiftL' && req === 'L') || (k.id === 'shiftR' && req === 'R')
+  const isHeld = (id: string) =>
+    (id === 'shiftL' && (held === 'L' || held === 'both')) || (id === 'shiftR' && (held === 'R' || held === 'both'))
+  const isReq = (id: string) => (id === 'shiftL' && req === 'L') || (id === 'shiftR' && req === 'R')
 
   return (
-    <div className="guide" aria-hidden>
+    <div className={'guide' + (fingers ? ' by-finger' : '')} aria-hidden>
       <div className="guide-kb">
-        {ROWS.map((row, i) => (
+        {caps().map((row, i) => (
           <div className="guide-row" key={i}>
-            {row.map((k) => {
+            {row.map((c) => {
               const cls = ['gk']
-              if (k.label) cls.push('mod')
-              if (isTarget(k)) cls.push('target')
-              if (isReq(k)) cls.push('target')
-              if (isHeld(k)) cls.push(isReq(k) || req === null ? 'held' : 'held wrong')
-              if (k.base === 'f' || k.base === 'j') cls.push('bump')
+              const k = c.key
+              if (k) {
+                cls.push(`f-${k.finger}`)
+                if (k === target) cls.push('target')
+                if (marked.has(k)) cls.push('marked')
+                if ((k.row === 2 && k.col === 3) || (k.row === 2 && k.col === 6)) cls.push('bump')
+              } else {
+                cls.push('mod')
+                if (isReq(c.id)) cls.push('target')
+                if (isHeld(c.id)) cls.push(isReq(c.id) || req === null ? 'held' : 'held wrong')
+                if (highlight?.includes(c.id === 'shiftL' ? 'Shift L' : c.id === 'shiftR' ? 'Shift R' : ''))
+                  cls.push('marked')
+              }
               return (
-                <span key={k.id ?? k.base} className={cls.join(' ')} style={{ flexGrow: k.w ?? 1 }}>
-                  {k.label ??
-                    (/[a-z]/.test(k.base) ? (
-                      k.base.toUpperCase()
-                    ) : (
-                      <>
-                        <small>{k.shifted}</small>
-                        {k.base}
-                      </>
-                    ))}
+                <span key={c.id} className={cls.join(' ')} style={{ flexGrow: c.w ?? 1 }}>
+                  {k ? <KeyLabel k={k} /> : c.label}
                 </span>
               )
             })}
@@ -77,11 +85,25 @@ export function KeyboardGuide({ next, held }: Props) {
         ))}
         <div className="guide-row">
           <span className="gk space-pad" style={{ flexGrow: 3.75 }} />
-          <span className={'gk' + (next === ' ' ? ' target' : '')} style={{ flexGrow: 6.25 }} />
-          <span className="gk space-pad" style={{ flexGrow: 5 }} />
+          <span className={'gk thumb' + (next === ' ' ? ' target' : '')} style={{ flexGrow: 6.25 }} />
+          <span className={'gk mod' + (altgr ? ' target' : '')} style={{ flexGrow: 1.25 }}>
+            {hasAltGr ? 'AltGr' : 'alt'}
+          </span>
+          <span className="gk space-pad" style={{ flexGrow: 3.75 }} />
         </div>
       </div>
       <p className="guide-hint">{hint ?? '\u00a0'}</p>
     </div>
+  )
+}
+
+function KeyLabel({ k }: { k: KeyDef }) {
+  const letter = /\p{L}/u.test(k.base) && k.shift === k.base.toUpperCase()
+  return (
+    <>
+      {!letter && <small>{k.shift}</small>}
+      {letter ? k.base.toUpperCase() : k.base}
+      {k.altgr && <small className="ag">{k.altgr}</small>}
+    </>
   )
 }

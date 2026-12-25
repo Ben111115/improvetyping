@@ -1,62 +1,217 @@
-// US QWERTY geometry and standard touch-typing finger assignment.
-// Umlauts use the position of their AltGr base key (a, o, u).
+// Keyboard layouts: physical key geometry, the characters on each layer and
+// the standard touch-typing finger assignment. The OS turns key presses into
+// characters; the app's layout only has to know where each character lives,
+// for finger hints, the Shift rule, the guide, the heatmap and lesson order.
 
 export type Hand = 'L' | 'R'
 export type Finger = 'pinky' | 'ring' | 'middle' | 'index'
+export type LayoutId = 'mine' | 'us' | 'de'
+export type Layer = 'base' | 'shift' | 'altgr' | 'altgrShift'
 
-interface KeyPos {
+export interface KeyDef {
+  // characters per layer; '' when the layer has none
+  base: string
+  shift: string
+  altgr: string
+  altgrShift: string
   x: number
   y: number
+  // row and column on the physical keyboard
+  row: number
+  col: number
   hand: Hand
   finger: Finger
 }
 
-const ROWS: { keys: string; shifted: string; offset: number }[] = [
-  { keys: '`1234567890-=', shifted: '~!@#$%^&*()_+', offset: 0 },
-  { keys: 'qwertyuiop[]\\', shifted: 'QWERTYUIOP{}|', offset: 1.5 },
-  { keys: "asdfghjkl;'", shifted: 'ASDFGHJKL:"', offset: 1.75 },
-  { keys: 'zxcvbnm,./', shifted: 'ZXCVBNM<>?', offset: 2.25 },
-]
+export interface Layout {
+  id: LayoutId
+  name: string
+  short: string
+  description: string
+  // ISO boards have the extra key left of the bottom-row letters
+  iso: boolean
+  rows: KeyDef[][]
+}
 
-// Finger per column for each row, left to right.
-const FINGERS: string[] = [
-  'pprmiiiimrppp', // `1234567890-=
-  'prmiiiimrpppp', // qwertyuiop[]\
-  'prmiiiimrpp', // asdfghjkl;'
-  'prmiiiimrp', // zxcvbnm,./
-]
-// Column where the right hand starts in each row.
-const RIGHT_START = [6, 5, 5, 5]
+interface RowSpec {
+  offset: number
+  base: string
+  shift: string
+  // ' ' marks keys without an AltGr character
+  altgr?: string
+  fingers: string
+  // column where the right hand starts
+  rightStart: number
+}
 
 const FINGER_NAMES: Record<string, Finger> = { p: 'pinky', r: 'ring', m: 'middle', i: 'index' }
 
-const POS = new Map<string, KeyPos>()
-ROWS.forEach((row, y) => {
-  for (let c = 0; c < row.keys.length; c++) {
-    const pos: KeyPos = {
-      x: row.offset + c,
-      y,
-      hand: c < RIGHT_START[y] ? 'L' : 'R',
-      finger: FINGER_NAMES[FINGERS[y][c]],
+function build(specs: RowSpec[]): KeyDef[][] {
+  return specs.map((r, y) =>
+    [...r.base].map((base, c) => {
+      const ag = r.altgr?.[c] ?? ' '
+      const altgr = ag === ' ' ? '' : ag
+      const upper = altgr.toUpperCase()
+      return {
+        base,
+        shift: r.shift[c] ?? '',
+        altgr,
+        altgrShift: upper !== altgr ? upper : '',
+        x: r.offset + c,
+        y,
+        row: y,
+        col: c,
+        hand: c < r.rightStart ? 'L' : 'R',
+        finger: FINGER_NAMES[r.fingers[c]],
+      }
+    }),
+  )
+}
+
+const US_ROWS: RowSpec[] = [
+  { offset: 0, base: '`1234567890-=', shift: '~!@#$%^&*()_+', fingers: 'pprmiiiimrppp', rightStart: 6 },
+  { offset: 1.5, base: 'qwertyuiop[]\\', shift: 'QWERTYUIOP{}|', fingers: 'prmiiiimrpppp', rightStart: 5 },
+  { offset: 1.75, base: "asdfghjkl;'", shift: 'ASDFGHJKL:"', fingers: 'prmiiiimrpp', rightStart: 5 },
+  { offset: 2.25, base: 'zxcvbnm,./', shift: 'ZXCVBNM<>?', fingers: 'prmiiiimrp', rightStart: 5 },
+]
+
+// US QWERTY with umlauts on AltGr + a / o / u.
+const MINE_ROWS: RowSpec[] = US_ROWS.map((r, i) =>
+  i === 1 ? { ...r, altgr: '      ü ö    ' } : i === 2 ? { ...r, altgr: 'ä          ' } : r,
+)
+
+const DE_ROWS: RowSpec[] = [
+  {
+    offset: 0,
+    base: '^1234567890ß´',
+    shift: '°!"§$%&/()=?`',
+    altgr: '  ²³   {[]}\\ ',
+    fingers: 'pprmiiiimrppp',
+    rightStart: 6,
+  },
+  {
+    offset: 1.5,
+    base: 'qwertzuiopü+',
+    shift: 'QWERTZUIOPÜ*',
+    altgr: '@ €        ~',
+    fingers: 'prmiiiimrppp',
+    rightStart: 5,
+  },
+  { offset: 1.75, base: 'asdfghjklöä#', shift: "ASDFGHJKLÖÄ'", fingers: 'prmiiiimrppp', rightStart: 5 },
+  {
+    offset: 1.25,
+    base: '<yxcvbnm,.-',
+    shift: '>YXCVBNM;:_',
+    altgr: '|      µ   ',
+    fingers: 'pprmiiiimrp',
+    rightStart: 6,
+  },
+]
+
+export const LAYOUTS: Record<LayoutId, Layout> = {
+  mine: {
+    id: 'mine',
+    name: 'My layout',
+    short: 'Mine',
+    description: 'US QWERTY, umlauts on AltGr + A / O / U',
+    iso: false,
+    rows: build(MINE_ROWS),
+  },
+  us: {
+    id: 'us',
+    name: 'US QWERTY',
+    short: 'US',
+    description: 'Standard US keyboard',
+    iso: false,
+    rows: build(US_ROWS),
+  },
+  de: {
+    id: 'de',
+    name: 'Deutsch QWERTZ',
+    short: 'DE',
+    description: 'Standard German keyboard with ä ö ü ß keys',
+    iso: true,
+    rows: build(DE_ROWS),
+  },
+}
+
+// Dead keys produce no character on their own; lessons never ask for them.
+const DEAD = new Set(['^', '´', '`'])
+
+interface Lookup {
+  key: KeyDef
+  layer: Layer
+}
+
+function index(layout: Layout): Map<string, Lookup> {
+  const m = new Map<string, Lookup>()
+  for (const key of layout.rows.flat()) {
+    for (const layer of ['altgrShift', 'altgr', 'shift', 'base'] as Layer[]) {
+      const ch = key[layer]
+      if (ch && !(layout.id === 'de' && DEAD.has(ch))) m.set(ch, { key, layer })
     }
-    POS.set(row.keys[c], pos)
-    POS.set(row.shifted[c], pos)
   }
-})
-for (const [u, base] of [
-  ['ä', 'a'],
-  ['ö', 'o'],
-  ['ü', 'u'],
-]) {
-  POS.set(u, POS.get(base)!)
-  POS.set(u.toUpperCase(), POS.get(base)!)
+  return m
 }
 
-export function keyPos(ch: string): KeyPos | undefined {
-  return POS.get(ch)
+const INDEX: Record<LayoutId, Map<string, Lookup>> = {
+  mine: index(LAYOUTS.mine),
+  us: index(LAYOUTS.us),
+  de: index(LAYOUTS.de),
 }
 
-function distance(a: KeyPos, b: KeyPos): number {
+let active: LayoutId = 'mine'
+
+// The layout every lookup uses. Set from the settings before rendering.
+export function setLayout(id: LayoutId): void {
+  active = LAYOUTS[id] ? id : 'mine'
+}
+
+export function activeLayout(): Layout {
+  return LAYOUTS[active]
+}
+
+function lookup(ch: string): Lookup | undefined {
+  return INDEX[active].get(ch)
+}
+
+export function keyPos(ch: string): KeyDef | undefined {
+  return lookup(ch)?.key
+}
+
+export function layerOf(ch: string): Layer | undefined {
+  return lookup(ch)?.layer
+}
+
+export function canType(ch: string): boolean {
+  return ch === ' ' || lookup(ch) !== undefined
+}
+
+export function canTypeAll(text: string): boolean {
+  for (const ch of text) if (!canType(ch)) return false
+  return true
+}
+
+// Characters lessons may use. AltGr letters (umlauts on US-based layouts) are
+// reachable but too awkward to drill, so lessons only use them where they
+// have their own keys (German QWERTZ). AltGr symbols on QWERTZ stay in.
+export function lessonChar(ch: string): boolean {
+  if (!canType(ch)) return false
+  if (active !== 'de' && needsAltGr(ch)) return false
+  return true
+}
+
+export function lessonText(text: string): boolean {
+  for (const ch of text) if (!lessonChar(ch)) return false
+  return true
+}
+
+// The key at a physical position: row 0-3, column counted from the left.
+export function keyAt(row: number, col: number): KeyDef | undefined {
+  return activeLayout().rows[row]?.[col]
+}
+
+function distance(a: KeyDef, b: KeyDef): number {
   return Math.hypot(a.x - b.x, a.y - b.y)
 }
 
@@ -124,11 +279,14 @@ export function errorKind(
 // Which Shift keys were held when a character arrived.
 export type ShiftState = 'L' | 'R' | 'both' | 'none'
 
-const SHIFTED = new Set(ROWS.flatMap((r) => [...r.shifted]))
-
 export function needsShift(ch: string): boolean {
-  if (SHIFTED.has(ch)) return true
-  return /\p{Lu}/u.test(ch) && keyPos(ch) !== undefined
+  const l = layerOf(ch)
+  return l === 'shift' || l === 'altgrShift'
+}
+
+export function needsAltGr(ch: string): boolean {
+  const l = layerOf(ch)
+  return l === 'altgr' || l === 'altgrShift'
 }
 
 // Touch-typing rule: Shift is pressed with the pinky of the other hand,
@@ -153,12 +311,18 @@ export function shiftOk(expected: string, shift: ShiftState, prev: string | null
 
 const HAND_NAMES: Record<Hand, string> = { L: 'Left', R: 'Right' }
 
-// e.g. "Right pinky + Left Shift"
+export function fingerName(p: KeyDef): string {
+  return `${HAND_NAMES[p.hand]} ${p.finger}`
+}
+
+// e.g. "Right pinky + Left Shift", "Left pinky + AltGr"
 export function fingerHint(ch: string): string | null {
   if (ch === ' ') return 'Thumb'
   const p = keyPos(ch)
   if (!p) return null
   const req = requiredShift(ch)
-  const base = `${HAND_NAMES[p.hand]} ${p.finger}`
-  return req ? `${base} + ${HAND_NAMES[req]} Shift` : base
+  let hint = fingerName(p)
+  if (needsAltGr(ch)) hint += ' + AltGr'
+  if (req) hint += ` + ${HAND_NAMES[req]} Shift`
+  return hint
 }

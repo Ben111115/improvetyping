@@ -1,17 +1,9 @@
 import { useState } from 'react'
+import { activeLayout, type KeyDef } from '../engine/keyboard'
 import { avgLatency, errorRate, globalAvgLatency } from '../engine/metrics'
 import type { KeyStat, StatMap } from '../types'
 import { Segmented } from './Segmented'
 
-// US QWERTY: [base, shifted]
-const ROWS: [string, string][][] = [
-  '`~ 1! 2@ 3# 4$ 5% 6^ 7& 8* 9( 0) -_ =+'.split(' ').map((p) => [p[0], p[1]]),
-  'qQ wW eE rR tT yY uU iI oO pP [{ ]} \\|'.split(' ').map((p) => [p[0], p[1]]),
-  'aA sS dD fF gG hH jJ kK lL ;: \'"'.split(' ').map((p) => [p[0], p[1]]),
-  'zZ xX cC vV bB nN mM ,< .> /?'.split(' ').map((p) => [p[0], p[1]]),
-]
-// AltGr layer from the user's mapping.
-const ALTGR: Record<string, string> = { a: 'ä', o: 'ö', u: 'ü' }
 const ROW_INDENT = [0, 0.75, 1.1, 1.6]
 
 type Metric = 'errors' | 'speed'
@@ -57,24 +49,25 @@ export function KeyboardHeatmap({ keyStats, shiftStats = {} }: { keyStats: StatM
   const [metric, setMetric] = useState<Metric>('errors')
   const g = globalAvgLatency(keyStats)
 
-  const keyCell = (base: string, shifted: string) => {
-    const s = combine(keyStats, [base, shifted])
-    const alt = ALTGR[base]
-    const altStat = alt ? combine(keyStats, [alt]) : null
+  const keyCell = (k: KeyDef) => {
+    const s = combine(keyStats, [k.base, k.shift])
+    const alt = k.altgr
+    const altStat = alt ? combine(keyStats, [alt, k.altgrShift].filter(Boolean)) : null
+    const letter = /\p{L}/u.test(k.base) && k.shift === k.base.toUpperCase()
     return (
       <div
-        key={base}
+        key={`${k.row}-${k.col}`}
         className={'kb-key' + (s ? '' : ' nodata')}
         style={s ? heatStyle(weakness(s, metric, g)) : undefined}
-        title={describe(base, s)}
+        title={describe(k.base, s)}
       >
-        <span className="kb-main">{/[a-z]/.test(base) ? base.toUpperCase() : base}</span>
-        {!/[a-z]/.test(base) && <span className="kb-shift">{shifted}</span>}
+        <span className="kb-main">{letter ? k.base.toUpperCase() : k.base}</span>
+        {!letter && <span className="kb-shift">{k.shift}</span>}
         {alt && (
           <span
             className={'kb-alt' + (altStat ? '' : ' nodata')}
             style={altStat ? heatStyle(weakness(altStat, metric, g)) : undefined}
-            title={describe(`AltGr+${base} (${alt})`, altStat)}
+            title={describe(`AltGr+${k.base} (${alt})`, altStat)}
           >
             {alt}
           </span>
@@ -118,10 +111,10 @@ export function KeyboardHeatmap({ keyStats, shiftStats = {} }: { keyStats: StatM
         />
       </div>
       <div className="kb">
-        {ROWS.map((row, i) => (
+        {activeLayout().rows.map((row, i) => (
           <div className="kb-row" key={i} style={{ paddingLeft: i === 3 ? 0 : `${ROW_INDENT[i] * 3}rem` }}>
             {i === 3 && shiftCell('L')}
-            {row.map(([b, s]) => keyCell(b, s))}
+            {row.map(keyCell)}
             {i === 3 && shiftCell('R')}
           </div>
         ))}

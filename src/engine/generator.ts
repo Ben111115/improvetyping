@@ -2,6 +2,7 @@ import { de } from '../data/words-de'
 import { en } from '../data/words-en'
 import type { Complexity, Language, Rng, Settings } from '../types'
 import { applyCase } from './caseTransform'
+import { lessonText } from './keyboard'
 
 type Tier = 'easy' | 'medium' | 'hard'
 const TIERS: Tier[] = ['easy', 'medium', 'hard']
@@ -21,8 +22,8 @@ function tiersFor(c: Complexity): Tier[] {
 
 export function wordPool(lang: Language, tiers: Tier[]): string[] {
   const langs = lang === 'mixed' ? [en, de] : lang === 'en' ? [en] : [de]
-  // The sharp s is not on the keyboard mapping.
-  return langs.flatMap((l) => tiers.flatMap((t) => l[t])).filter((w) => !w.includes('ß'))
+  // Only words the current layout can type comfortably (no umlauts on US-based layouts).
+  return langs.flatMap((l) => tiers.flatMap((t) => l[t])).filter((w) => lessonText(w) && lessonText(w.toUpperCase()))
 }
 
 const PUNCT_AFTER = [',', '.', ';', ':', '!', '?']

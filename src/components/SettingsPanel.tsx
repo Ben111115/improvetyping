@@ -1,4 +1,5 @@
 import type { CaseMode, Complexity, Language, Mode, Settings } from '../types'
+import { LAYOUTS } from '../engine/keyboard'
 import { Segmented } from './Segmented'
 
 interface Props {
@@ -116,6 +117,12 @@ export function SettingsPanel({ settings, onChange }: Props) {
         onPick={(v) => set('complexity', v)}
       />
       <Group label="Case" value={settings.caseMode} options={cases} onPick={(v) => set('caseMode', v)} />
+      <Group
+        label="Keyboard"
+        value={settings.layout}
+        options={Object.values(LAYOUTS).map((l) => ({ value: l.id, label: l.short, title: l.description }))}
+        onPick={(v) => set('layout', v)}
+      />
       <div className="group">
         <span className="group-label">Technique</span>
         <div className="toggles">

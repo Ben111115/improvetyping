@@ -12,6 +12,7 @@ import {
   wpm,
 } from '../metrics'
 import { backspace, createSession, typeChar } from '../session'
+import { setLayout } from '../keyboard'
 import { defaultSettings } from '../../storage/store'
 import type { Rng } from '../../types'
 
@@ -154,9 +155,11 @@ describe('generator', () => {
     expect(count(drilled)).toBeGreaterThan(count(normal) * 1.5)
   })
 
-  it('includes umlauts for German', () => {
-    const text = generateText({ ...defaultSettings, language: 'de', complexity: 'medium' }, 200, seeded(5))
-    expect(text).toMatch(/[äöü]/)
-    expect(text).not.toMatch(/ß/)
+  it('uses umlauts for German only where the layout has them', () => {
+    const de = () => generateText({ ...defaultSettings, language: 'de', complexity: 'medium' }, 200, seeded(5))
+    expect(de()).not.toMatch(/[äöüß]/)
+    setLayout('de')
+    expect(de()).toMatch(/[äöü]/)
+    setLayout('mine')
   })
 })
