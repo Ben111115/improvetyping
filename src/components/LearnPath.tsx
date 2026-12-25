@@ -112,7 +112,7 @@ export function LearnPath({
                 { value: 'zero', label: 'From zero', title: 'Learn every key with its finger, starting at F and J' },
                 {
                   value: 'skip',
-                  label: 'I touch type',
+                  label: 'Skip basics',
                   title: 'Skip the key lessons and start with Shift, punctuation and common words',
                 },
               ]}
