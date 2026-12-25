@@ -24,8 +24,17 @@ interface Props {
   onGoal: (wpm: number) => void
   onPace: (wpm: number) => void
   onPath: (id: PathId) => void
+  onSkipBasics: (skip: boolean) => void
   onLayout: (id: LayoutId) => void
   onWeakSpots: () => void
+}
+
+function Check() {
+  return (
+    <svg className="tile-check" viewBox="0 0 10 10" aria-label="passed">
+      <path d="M1.5 5.4 4 7.8 8.5 2.4" />
+    </svg>
+  )
 }
 
 function Ring({ value }: { value: number }) {
@@ -47,7 +56,18 @@ function Ring({ value }: { value: number }) {
   )
 }
 
-export function LearnPath({ path, course, layout, onStart, onGoal, onPace, onPath, onLayout, onWeakSpots }: Props) {
+export function LearnPath({
+  path,
+  course,
+  layout,
+  onStart,
+  onGoal,
+  onPace,
+  onPath,
+  onSkipBasics,
+  onLayout,
+  onWeakSpots,
+}: Props) {
   const next = upNext(course, path)
   const done = path.lessons.filter((l) => isPassed(course, path, l.id)).length
   const goal = course.goalWpm
@@ -80,6 +100,25 @@ export function LearnPath({ path, course, layout, onStart, onGoal, onPace, onPat
           onChange={onPath}
           options={PATHS.map((p) => ({ value: p.id, label: p.label }))}
         />
+        {path.id !== 'numsym' && (
+          <div className="layout-pick">
+            <span className="group-label">Start</span>
+            <Segmented
+              small
+              label="Starting point"
+              value={course.skipBasics ? 'skip' : 'zero'}
+              onChange={(v) => onSkipBasics(v === 'skip')}
+              options={[
+                { value: 'zero', label: 'From zero', title: 'Learn every key with its finger, starting at F and J' },
+                {
+                  value: 'skip',
+                  label: 'I touch type',
+                  title: 'Skip the key lessons and start with Shift, punctuation and common words',
+                },
+              ]}
+            />
+          </div>
+        )}
         <div className="layout-pick">
           <span className="group-label">Keyboard</span>
           <Segmented
@@ -217,7 +256,8 @@ export function LearnPath({ path, course, layout, onStart, onGoal, onPace, onPat
                     <div className="tiles">
                       {unit.lessons.map((l) => {
                         const p = lessonProgress(course, path, l.id)
-                        const cls = ['tile', lessonState(course, path, l.id), `kind-${l.kind}`]
+                        const state = lessonState(course, path, l.id)
+                        const cls = ['tile', state, `kind-${l.kind}`]
                         if (l === next) cls.push('current')
                         return (
                           <button
@@ -227,6 +267,7 @@ export function LearnPath({ path, course, layout, onStart, onGoal, onPace, onPat
                             title={`${l.n}. ${l.title}: ${l.focus}\nTarget ${targetWpm(l, pace)} wpm at ${l.accuracy}%${p ? `\nBest ${Math.round(p.bestWpm)} wpm` : ''}`}
                           >
                             {l.n}
+                            {(state === 'passed' || state === 'mastered') && <Check />}
                           </button>
                         )
                       })}
@@ -240,8 +281,8 @@ export function LearnPath({ path, course, layout, onStart, onGoal, onPace, onPat
       })}
 
       <p className="legend-line">
-        <span className="tile-dot kind-intro" /> new keys <span className="tile-dot kind-test" /> test{' '}
-        <span className="tile-dot passed" /> passed <span className="tile-dot mastered" /> at goal speed
+        <span className="tile-dot kind-test" /> unit test <span className="tile-dot passed" /> passed{' '}
+        <span className="tile-dot mastered" /> typed at your goal speed ({goal} wpm)
       </p>
     </div>
   )

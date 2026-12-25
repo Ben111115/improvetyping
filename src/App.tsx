@@ -4,6 +4,7 @@ import { Practice } from './components/Practice'
 import { Segmented } from './components/Segmented'
 import { SettingsPanel } from './components/SettingsPanel'
 import { Stats } from './components/Stats'
+import { WordRain } from './components/WordRain'
 import { buildPath } from './course/curriculum'
 import { clampPace, lessonById, nextLesson, recordRun, targetWpm, upNext } from './course/lessons'
 import { setLayout } from './engine/keyboard'
@@ -20,11 +21,12 @@ import {
 import { clear, emptyData, load, save } from './storage/store'
 import type { Keystroke, SessionRecord } from './types'
 
-type Tab = 'learn' | 'practice' | 'stats'
+type Tab = 'learn' | 'practice' | 'game' | 'stats'
 
 const TABS = [
   { value: 'learn' as const, label: 'Learn' },
   { value: 'practice' as const, label: 'Practice' },
+  { value: 'game' as const, label: 'Game' },
   { value: 'stats' as const, label: 'Progress' },
 ]
 
@@ -41,7 +43,7 @@ export default function App() {
   const layout = data.settings.layout
   setLayout(layout)
   // Cached per path and layout.
-  const path = buildPath(data.course.path)
+  const path = buildPath(data.course.path, data.course.skipBasics)
   const lesson = lessonId ? lessonById(path, lessonId) : undefined
 
   const onComplete = (record: SessionRecord, strokes: Keystroke[]) => {
@@ -128,6 +130,7 @@ export default function App() {
               course={data.course}
               layout={layout}
               onPath={(p) => setData((d) => ({ ...d, course: { ...d.course, path: p } }))}
+              onSkipBasics={(skip) => setData((d) => ({ ...d, course: { ...d.course, skipBasics: skip } }))}
               onLayout={(l) => setData((d) => ({ ...d, settings: { ...d.settings, layout: l } }))}
               onStart={(l) => setLessonId(l.id)}
               onGoal={(g) =>
@@ -153,6 +156,14 @@ export default function App() {
             />
             {practice}
           </>
+        )}
+
+        {tab === 'game' && (
+          <WordRain
+            best={data.gameBest ?? 0}
+            defaultLang={data.course.path === 'de' ? 'de' : 'en'}
+            onScore={(score) => setData((d) => ({ ...d, gameBest: Math.max(d.gameBest ?? 0, score) }))}
+          />
         )}
 
         {tab === 'stats' && (

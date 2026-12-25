@@ -152,6 +152,27 @@ describe('learning paths', () => {
     expect(c.pace).toBe(43)
   })
 
+  it('lets touch typists skip the key lessons and keeps their progress shared', () => {
+    const full = buildPath('en')
+    const skip = buildPath('en', true)
+    expect(skip.lessons[0].id).toBe('shift-L-intro')
+    expect(skip.lessons[0].n).toBe(1)
+    expect(skip.track).toBe(full.track)
+    expect(skip.lessons.length).toBeGreaterThan(750)
+  })
+
+  it('marks a lesson mastered once it was typed at the goal speed, even at a low pace', () => {
+    const path = buildPath('en')
+    const l = path.lessons[20]
+    let c = { ...emptyCourse(20), goalWpm: 60 }
+    c = recordRun(c, path, l, targetWpm(l, 60) - 1, 99)
+    expect(lessonState(c, path, l.id)).toBe('passed')
+    c = recordRun(c, path, l, targetWpm(l, 60) + 5, 80)
+    expect(lessonState(c, path, l.id)).toBe('passed')
+    c = recordRun(c, path, l, targetWpm(l, 60), 99)
+    expect(lessonState(c, path, l.id)).toBe('mastered')
+  })
+
   it('starts the pace below recent speed and keeps pace on migration', () => {
     expect(baselinePace([])).toBe(25)
     expect(baselinePace([60, 70])).toBe(55)

@@ -659,13 +659,17 @@ function numsymPath(lang: PathLang): DraftSection[] {
 
 const cache = new Map<string, Path>()
 
-export function buildPath(id: PathId, uiLang: PathLang = 'en'): Path {
+// skipBasics leaves out the from-zero key lessons for people who already
+// touch type; ids stay the same, so progress is shared with the full path.
+export function buildPath(id: PathId, skipBasics = false, uiLang: PathLang = 'en'): Path {
   const layout = activeLayout().id
   const lang: PathLang = id === 'numsym' ? uiLang : id
-  const key = `${id}:${layout}:${lang}`
+  const skip = skipBasics && id !== 'numsym'
+  const key = `${id}:${layout}:${lang}:${skip}`
   const hit = cache.get(key)
   if (hit) return hit
-  const drafts = id === 'numsym' ? numsymPath(lang) : languagePath(lang)
+  const all = id === 'numsym' ? numsymPath(lang) : languagePath(lang)
+  const drafts = skip ? all.filter((s) => s.id !== 'keys') : all
   let n = 0
   const sections: Section[] = drafts.map((s) => ({
     ...s,

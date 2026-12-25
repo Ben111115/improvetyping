@@ -9,6 +9,8 @@ Typing trainer for accuracy and speed. React + TypeScript + Vite, progress store
   - Numbers & symbols (about 120 lessons): digits by finger pair, number formats, the symbols above the
     numbers, pinky and punctuation keys, and real-world syntax (email, paths, code, shell).
   Lessons pass at 90-96% accuracy plus a target scaled from your pace. Progress is kept per path and layout.
+  "I touch type" skips the from-zero key lessons. A lesson turns solid green once typed at your goal speed.
+- Game: Word rain. Type falling words before they land; each level is faster with longer words.
 - Keyboard layouts: My layout (US with umlauts on AltGr), US QWERTY and Deutsch QWERTZ. The keyboard guide,
   heatmap and lessons follow the chosen layout; on My layout and US the lessons leave out ä ö ü ß.
 - Pace: starts a bit under your recent speed, climbs 1-2 wpm with each pass up to your goal, and eases
