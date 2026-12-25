@@ -16,6 +16,7 @@ interface Props {
   lesson?: LessonOutcome
   onNext?: () => void
   onRetry?: () => void
+  inLesson?: boolean
   xp?: number
   // lesson stars from this run
   stars?: number
@@ -46,7 +47,7 @@ function missedSequences(strokes: Keystroke[]) {
   return [...counts.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 8)
 }
 
-export function ResultCard({ record, strokes, best, lesson, onNext, onRetry, xp, stars, goalWpm }: Props) {
+export function ResultCard({ record, strokes, best, lesson, onNext, onRetry, xp, stars, goalWpm, inLesson }: Props) {
   const missed = missedSequences(strokes)
   const kinds = Object.entries(errorKindsFrom(strokes)).sort((a, b) => b[1] - a[1]) as [ErrorKind, number][]
   const slowPairs = Object.entries(bigramStatsFrom(strokes))
@@ -138,8 +139,18 @@ export function ResultCard({ record, strokes, best, lesson, onNext, onRetry, xp,
         </div>
       )}
       <p className="hint">
-        <kbd>Enter</kbd> {onNext ? 'next lesson' : lesson ? 'try again' : 'next run'} · <kbd>Tab</kbd> / <kbd>Esc</kbd>{' '}
-        new text
+        <kbd>Enter</kbd> {onNext ? 'next lesson' : lesson ? 'try again' : 'next run'} · <kbd>Tab</kbd> new text
+        {inLesson ? (
+          <>
+            {' '}
+            · <kbd>Esc</kbd> back to the path
+          </>
+        ) : (
+          <>
+            {' '}
+            · <kbd>Esc</kbd> new text
+          </>
+        )}
       </p>
     </div>
   )

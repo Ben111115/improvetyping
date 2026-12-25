@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 
 // Window key handling for games: single characters (space included) and
-// Backspace/Enter/Escape. Inputs inside dialogs never reach here.
+// Backspace/Enter. Escape belongs to the games hub, which uses it to leave.
+// Inputs inside dialogs never reach here.
 export function useKeys(handler: (key: string, e: KeyboardEvent) => void, active = true) {
   const ref = useRef(handler)
   useLayoutEffect(() => {
@@ -13,8 +14,8 @@ export function useKeys(handler: (key: string, e: KeyboardEvent) => void, active
       if (e.ctrlKey || e.metaKey || e.repeat) return
       if (e.target instanceof HTMLButtonElement && (e.key === 'Enter' || e.key === ' ')) return
       const k = e.key
-      if (k.length !== 1 && k !== 'Backspace' && k !== 'Enter' && k !== 'Escape') return
-      if (k !== 'Escape') e.preventDefault()
+      if (k.length !== 1 && k !== 'Backspace' && k !== 'Enter') return
+      e.preventDefault()
       ref.current(k, e)
     }
     window.addEventListener('keydown', onKey)

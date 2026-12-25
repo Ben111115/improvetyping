@@ -144,7 +144,7 @@ export function HelpSheet({ open, onClose }: Props) {
           <h3>Keys</h3>
           <Row sample={<kbd>Enter</kbd>}>Start the next lesson, or go on after a result.</Row>
           <Row sample={<kbd>Tab</kbd>}>New text for the same lesson.</Row>
-          <Row sample={<kbd>Esc</kbd>}>New text; in the game, let go of the word you are typing.</Row>
+          <Row sample={<kbd>Esc</kbd>}>Leave a lesson or a game. In free practice: new text.</Row>
           <Row sample={<kbd>⌫</kbd>}>Fix a mistake (if allowed in Practice settings).</Row>
         </section>
       </div>

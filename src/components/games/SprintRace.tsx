@@ -88,10 +88,6 @@ export function SprintRace({ lang, rewards, onFinish, daily }: Props) {
       else if (phase === 'ready') setPhase('playing')
       return
     }
-    if (k === 'Escape') {
-      reset()
-      return
-    }
     if (phase === 'done' || k.length !== 1) return
     if (phase === 'ready') setPhase('playing')
     const t = performance.now()

@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { langData } from '../../course/generate'
 import type { PathLang } from '../../course/lessons'
 import type { GameResult } from '../../game/rewards'
-import { Hearts, Overlay, Stat } from './common'
+import { Count, Hearts, Overlay, Stat } from './common'
+import { FX_COLORS, Fx } from './fx'
 import { useKeys, wpmOf } from './input'
 
 interface Props {
@@ -31,7 +32,7 @@ interface Pop {
   text: string
 }
 
-type Phase = 'ready' | 'playing' | 'over'
+type Phase = 'ready' | 'countdown' | 'playing' | 'over'
 
 const LIVES = 3
 const WORDS_PER_LEVEL = 8
@@ -39,6 +40,25 @@ const SLOW_MS = 5000
 const SLOW_FACTOR = 0.35
 // A boss word arrives at the start of every third level.
 const BOSS_EVERY = 3
+
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+// A short horizontal shake for misses and landings; skipped for reduced motion.
+function shake(el: HTMLElement | null, px: number) {
+  if (!el || reducedMotion()) return
+  el.animate(
+    [
+      { transform: 'translateX(0)' },
+      { transform: `translateX(${-px}px)` },
+      { transform: `translateX(${px * 0.7}px)` },
+      { transform: `translateX(${-px * 0.4}px)` },
+      { transform: 'translateX(0)' },
+    ],
+    { duration: 260, easing: 'ease-out' },
+  )
+}
+
+const COLOR: Record<Kind, string> = { word: FX_COLORS.blue, slow: FX_COLORS.green, boss: FX_COLORS.red }
 
 const levelOf = (cleared: number) => 1 + Math.floor(cleared / WORDS_PER_LEVEL)
 // Every 4 clean words in a row raise the multiplier, up to x5.
@@ -70,6 +90,11 @@ export function WordRain({ lang, best, onFinish }: Props) {
   const [slowUntil, setSlowUntil] = useState(0)
   const [slowed, setSlowed] = useState(false)
   const [stats, setStats] = useState({ correct: 0, wrong: 0, start: 0, end: 0 })
+  const [count, setCount] = useState(3)
+  const [aim, setAim] = useState(0)
+  const [bossAt, setBossAt] = useState(0)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const fx = useRef<Fx | null>(null)
 
   const field = useRef<HTMLDivElement>(null)
   const els = useRef(new Map<number, HTMLElement>())
@@ -92,8 +117,43 @@ export function WordRain({ lang, best, onFinish }: Props) {
     setPops([])
     setSlowUntil(0)
     setSlowed(false)
-    setStats({ correct: 0, wrong: 0, start: performance.now(), end: 0 })
-    setPhase('playing')
+    setAim(0)
+    setCount(3)
+    setPhase('countdown')
+  }
+
+  useEffect(() => {
+    if (!canvas.current) return
+    const f = new Fx(canvas.current)
+    fx.current = f
+    return () => f.destroy()
+  }, [])
+
+  // 3, 2, 1, then the clock starts.
+  useEffect(() => {
+    if (phase !== 'countdown') return
+    if (count === 0) {
+      setStats({ correct: 0, wrong: 0, start: performance.now(), end: 0 })
+      setPhase('playing')
+      return
+    }
+    const t = setTimeout(() => setCount((c) => c - 1), 650)
+    return () => clearTimeout(t)
+  }, [phase, count])
+
+  // Background rain: a drizzle while waiting, heavier with every level, slowed with time.
+  useEffect(() => {
+    fx.current?.setRain(phase === 'playing' ? 0.5 + level * 0.18 : 0.35, slowed ? SLOW_FACTOR : 1)
+  }, [phase, level, slowed])
+
+  // Centre of a word in field coordinates, for aiming and effects.
+  const centre = (d: Drop) => {
+    const el = els.current.get(d.id)
+    return el ? { x: el.offsetLeft + el.offsetWidth / 2, y: d.y + el.offsetHeight / 2 } : null
+  }
+  const turret = () => {
+    const f = field.current
+    return { x: (f?.clientWidth ?? 0) / 2, y: (f?.clientHeight ?? 0) - 26 }
   }
 
   const add = (d: Omit<Drop, 'id' | 'y'>) => {
@@ -131,6 +191,7 @@ export function WordRain({ lang, best, onFinish }: Props) {
     const taken = new Set(live.current.map((d) => d.text[0]))
     const options = bossWords(lang).filter((w) => !taken.has(w[0]))
     if (options.length === 0) return
+    setBossAt((b) => b + 1)
     add({
       text: options[Math.floor(Math.random() * options.length)],
       kind: 'boss',
@@ -172,6 +233,7 @@ export function WordRain({ lang, best, onFinish }: Props) {
         // Lands when its bottom edge reaches the ground.
         if (d.y + (el?.offsetHeight ?? 30) > height - 3) {
           lost += d.kind === 'boss' ? 2 : 1
+          if (el) fx.current?.splash(el.offsetLeft + el.offsetWidth / 2, height - 4, FX_COLORS.red)
           if (d.id === L.target) {
             setTarget(null)
             setTyped('')
@@ -186,6 +248,7 @@ export function WordRain({ lang, best, onFinish }: Props) {
         setDrops(kept)
         setMiss((m) => m + 1)
         setCombo(0)
+        shake(field.current, 10)
         const left = Math.max(0, L.lives - lost)
         L.lives = left
         setLives(left)
@@ -219,12 +282,7 @@ export function WordRain({ lang, best, onFinish }: Props) {
 
   useKeys((k) => {
     if (phase !== 'playing') {
-      if (k === 'Enter') reset()
-      return
-    }
-    if (k === 'Escape') {
-      setTarget(null)
-      setTyped('')
+      if (k === 'Enter' && phase !== 'countdown') reset()
       return
     }
     if (k === 'Backspace') {
@@ -241,15 +299,28 @@ export function WordRain({ lang, best, onFinish }: Props) {
       setStats((s) => ({ ...s, wrong: s.wrong + 1 }))
       setMiss((m) => m + 1)
       setCombo(0)
+      shake(field.current, 4)
       return
     }
     setStats((s) => ({ ...s, correct: s.correct + 1 }))
+    // Every correct key: the turret turns to the word and fires a tracer.
+    const c = centre(word)
+    if (c) {
+      const t0 = turret()
+      setAim((Math.atan2(c.x - t0.x, t0.y - c.y) * 180) / Math.PI)
+      fx.current?.beam(t0.x, t0.y, c.x, c.y, COLOR[word.kind])
+      if (!reducedMotion())
+        els.current
+          .get(word.id)
+          ?.animate([{ scale: '1.14' }, { scale: '1' }], { duration: 180, easing: 'cubic-bezier(.3,1.5,.5,1)' })
+    }
     const t = typed + k
     if (t !== word.text) {
       setTarget(word.id)
       setTyped(t)
       return
     }
+    if (c) fx.current?.burst(c.x, c.y, COLOR[word.kind], word.text, word.kind === 'boss' ? 2 : 1 + mult * 0.15)
     live.current = live.current.filter((d) => d.id !== word.id)
     setDrops(live.current)
     setTarget(null)
@@ -283,7 +354,7 @@ export function WordRain({ lang, best, onFinish }: Props) {
       </div>
 
       <div className="game-hud">
-        <Stat value={score} label="score" />
+        <Stat value={<Count value={score} />} label="score" />
         <Stat value={level} label="level" />
         <span className={'combo' + (mult > 1 ? ' on' : '')} key={mult}>
           x{mult}
@@ -293,7 +364,29 @@ export function WordRain({ lang, best, onFinish }: Props) {
         <span className="muted">best {Math.max(best, phase === 'over' ? score : 0)}</span>
       </div>
 
-      <div className={'game-field' + (slowed ? ' slowed' : '')} ref={field}>
+      <div
+        className={
+          'game-field rain-field' +
+          (slowed ? ' slowed' : '') +
+          (mult >= 3 ? ' hot' : '') +
+          (mult >= 5 ? ' blazing' : '') +
+          (drops.some((d) => d.kind === 'boss') ? ' boss-alert' : '')
+        }
+        style={{ '--dusk': Math.min(1, (level - 1) / 9) } as React.CSSProperties}
+        ref={field}
+      >
+        <canvas className="fx" ref={canvas} aria-hidden />
+        <div className="turret" style={{ rotate: `${aim}deg` }} aria-hidden />
+        {phase === 'playing' && bossAt > 0 && (
+          <div className="boss-banner" key={bossAt}>
+            Boss word
+          </div>
+        )}
+        {phase === 'countdown' && (
+          <div className="countdown" key={count}>
+            {count || 'Go'}
+          </div>
+        )}
         {miss > 0 && <div className="game-flash" key={miss} aria-hidden />}
         {phase === 'playing' && cleared > 0 && cleared % WORDS_PER_LEVEL === 0 && (
           <div className="level-banner" key={level}>
@@ -332,7 +425,7 @@ export function WordRain({ lang, best, onFinish }: Props) {
         {phase === 'ready' && (
           <Overlay
             title="Ready"
-            detail="Three lives: a word that lands costs one, a boss costs two. Backspace fixes, Esc lets go of a word."
+            detail="Three lives: a word that lands costs one, a boss costs two. Backspace fixes a letter; clear it to switch words. Esc leaves."
             action="Start"
             onAction={reset}
           />

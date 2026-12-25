@@ -3,6 +3,7 @@ import { activeLayout, fingerHint, lessonChar } from '../../engine/keyboard'
 import type { GameResult } from '../../game/rewards'
 import { Segmented } from '../Segmented'
 import { Overlay, Stat } from './common'
+import { FX_COLORS, Fx } from './fx'
 import { useKeys } from './input'
 
 interface Props {
@@ -43,6 +44,21 @@ export function KeyHunt({ best, onFinish }: Props) {
   const shownAt = useRef(0)
   const [reaction, setReaction] = useState({ sum: 0, n: 0 })
   const start = useRef(0)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const fieldRef = useRef<HTMLDivElement>(null)
+  const fx = useRef<Fx | null>(null)
+
+  useEffect(() => {
+    if (!canvas.current) return
+    const f = new Fx(canvas.current)
+    fx.current = f
+    return () => f.destroy()
+  }, [])
+
+  const blast = (color: string) => {
+    const f = fieldRef.current
+    if (f) fx.current?.burst(f.clientWidth / 2, f.clientHeight / 2 - 16, color, '', 1.2)
+  }
 
   const pick = (prev?: string) => {
     let c = pool[Math.floor(Math.random() * pool.length)]
@@ -97,6 +113,7 @@ export function KeyHunt({ best, onFinish }: Props) {
       const ms = performance.now() - shownAt.current
       setReaction((r) => ({ sum: r.sum + ms, n: r.n + 1 }))
       setHits((h) => h + 1)
+      blast(FX_COLORS.orange)
       pick(target)
     } else {
       setMisses((m) => m + 1)
@@ -138,7 +155,8 @@ export function KeyHunt({ best, onFinish }: Props) {
         <span className="muted">best {best}</span>
       </div>
 
-      <div className="hunt-field">
+      <div className="hunt-field" ref={fieldRef}>
+        <canvas className="fx" ref={canvas} aria-hidden />
         {phase === 'playing' && (
           <>
             <span className={'hunt-key' + (missed ? ' missed' : '')} key={pop}>

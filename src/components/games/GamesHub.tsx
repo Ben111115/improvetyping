@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { PathLang } from '../../course/lessons'
 import { dayKey, type GameId, type GameResult, type Rewards } from '../../game/rewards'
 import { Segmented } from '../Segmented'
@@ -89,12 +89,24 @@ export function GamesHub({ rewards, defaultLang, onFinish }: Props) {
   const best = (g: GameId) => rewards.games[g]?.best ?? 0
   const todayBest = rewards.daily[dayKey()]
 
+  // Esc always leaves the game; a run in progress is dropped, not recorded.
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      setOpen(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
+
   if (open) {
     const props = { lang, best: best(open), onFinish }
     return (
       <div className="game-run">
         <button className="back" onClick={() => setOpen(null)}>
-          <span aria-hidden>‹</span> Games
+          <span aria-hidden>‹</span> Games <kbd className="back-key">Esc</kbd>
         </button>
         {open === 'rain' && <WordRain {...props} />}
         {open === 'sprint' && <SprintRace lang={lang} rewards={rewards} onFinish={onFinish} />}

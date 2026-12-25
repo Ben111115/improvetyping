@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 interface TickerProps {
   text: string
@@ -85,4 +85,25 @@ export function Overlay({ title, big, detail, action, onAction }: OverlayProps) 
       </button>
     </div>
   )
+}
+
+// Counts up to a new value over a moment, so score jumps read as gains.
+export function Count({ value }: { value: number }) {
+  const [shown, setShown] = useState(value)
+  const from = useRef(value)
+  useEffect(() => {
+    const start = performance.now()
+    const a = from.current
+    let raf = 0
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / 400)
+      const v = Math.round(a + (value - a) * (1 - (1 - t) ** 3))
+      from.current = v
+      setShown(v)
+      if (t < 1) raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [value])
+  return <>{shown}</>
 }

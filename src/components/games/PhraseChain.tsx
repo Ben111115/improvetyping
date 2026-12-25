@@ -3,6 +3,7 @@ import { langData } from '../../course/generate'
 import type { PathLang } from '../../course/lessons'
 import type { GameResult } from '../../game/rewards'
 import { Overlay, Stat } from './common'
+import { FX_COLORS, Fx } from './fx'
 import { useKeys } from './input'
 
 interface Props {
@@ -39,6 +40,21 @@ export function PhraseChain({ lang, best, onFinish }: Props) {
   const chars = useRef(0)
   const errors = useRef(0)
   const start = useRef(0)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const fieldRef = useRef<HTMLDivElement>(null)
+  const fx = useRef<Fx | null>(null)
+
+  useEffect(() => {
+    if (!canvas.current) return
+    const f = new Fx(canvas.current)
+    fx.current = f
+    return () => f.destroy()
+  }, [])
+
+  const mid = () => {
+    const f = fieldRef.current
+    return f ? { x: f.clientWidth / 2, y: f.clientHeight / 2 } : { x: 0, y: 0 }
+  }
 
   const begin = () => {
     setQueue(shuffled(lang))
@@ -89,6 +105,7 @@ export function PhraseChain({ lang, best, onFinish }: Props) {
     if (k.length !== 1) return
     if (k !== phrase[pos]) {
       errors.current++
+      if (chain > 0) fx.current?.splash(mid().x, mid().y, FX_COLORS.red)
       setChain(0)
       setPos(0)
       setBroke((b) => b + 1)
@@ -100,6 +117,7 @@ export function PhraseChain({ lang, best, onFinish }: Props) {
       return
     }
     const c = chain + 1
+    fx.current?.burst(mid().x, mid().y, FX_COLORS.purple, phrase.replace(/ /g, ''), 0.8 + Math.min(c, 10) * 0.08)
     setChain(c)
     setLongest((l) => Math.max(l, c))
     setScore((s) => s + c)
@@ -126,7 +144,8 @@ export function PhraseChain({ lang, best, onFinish }: Props) {
         <span className="muted">best {best}</span>
       </div>
 
-      <div className="chain-field">
+      <div className="chain-field" ref={fieldRef}>
+        <canvas className="fx" ref={canvas} aria-hidden />
         <div className="chain-links" aria-hidden key={broke}>
           {Array.from({ length: Math.min(chain, 20) }, (_, n) => (
             <span key={n} className="link-dot" />

@@ -58,6 +58,18 @@ export default function App() {
 
   useEffect(() => save(data), [data])
 
+  // Esc leaves a running lesson for the path.
+  useEffect(() => {
+    if (!lessonId) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      setLessonId(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [lessonId])
+
   // Everything that reads key positions follows the chosen layout, so set it before rendering.
   const layout = data.settings.layout
   setLayout(layout)
@@ -183,7 +195,7 @@ export default function App() {
             <div className="lesson-run" key={lesson.id}>
               <div className="lesson-bar">
                 <button className="back" onClick={() => setLessonId(null)}>
-                  <span aria-hidden>‹</span> Path
+                  <span aria-hidden>‹</span> Path <kbd className="back-key">Esc</kbd>
                 </button>
                 <div className="lesson-bar-title">
                   <h2>

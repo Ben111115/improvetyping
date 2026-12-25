@@ -183,7 +183,8 @@ export function Practice({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Tab' || e.key === 'Escape') {
+      // In a lesson Esc leaves (handled by the app); in free practice it is another new-text key.
+      if (e.key === 'Tab' || (e.key === 'Escape' && !lesson)) {
         e.preventDefault()
         restart()
       } else if (e.key === 'Enter' && result && !(e.target instanceof HTMLButtonElement)) {
@@ -235,6 +236,7 @@ export function Practice({
           stars={lesson ? result.stars : undefined}
           goalWpm={lesson ? targetWpm(lesson, goalWpm) : undefined}
           onRetry={() => restart(false)}
+          inLesson={lesson !== undefined}
         />
       ) : (
         <>
@@ -255,7 +257,15 @@ export function Practice({
             ) : (
               <>
                 {session.startTime === null ? 'Start typing to begin. ' : ''}
-                <kbd>Tab</kbd> / <kbd>Esc</kbd> new text
+                {lesson ? (
+                  <>
+                    <kbd>Tab</kbd> new text · <kbd>Esc</kbd> back to the path
+                  </>
+                ) : (
+                  <>
+                    <kbd>Tab</kbd> / <kbd>Esc</kbd> new text
+                  </>
+                )}
                 {onHelp && (
                   <button className="link" onClick={onHelp}>
                     What the colours mean

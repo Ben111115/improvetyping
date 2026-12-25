@@ -2550,6 +2550,191 @@ h2 {
   }
 }
 
+/* ---------- Word rain scene ---------- */
+
+/* The sky darkens toward night as the levels climb (--dusk 0..1). */
+.rain-field {
+  --dusk: 0;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in oklch, #101a3a calc(var(--dusk) * 85%), var(--surface-1)),
+    color-mix(in oklch, #3b2a5e calc(var(--dusk) * 55%), var(--surface-1))
+  );
+  transition:
+    box-shadow 300ms ease,
+    background 1.2s ease;
+}
+
+.rain-field .drop.word {
+  background: color-mix(in oklch, var(--surface-1) 94%, transparent);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14);
+}
+
+.rain-field .drop {
+  z-index: 1;
+  animation: drop-in 260ms cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+@keyframes drop-in {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+
+.fx {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* Turret at the bottom: turns toward the word being typed. */
+.turret {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  z-index: 2;
+  width: 26px;
+  height: 34px;
+  margin-left: -13px;
+  transform-origin: 50% 26px;
+  transition: rotate 140ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  pointer-events: none;
+}
+
+.turret::before {
+  content: '';
+  position: absolute;
+  left: 9px;
+  top: 0;
+  width: 8px;
+  height: 22px;
+  border-radius: 4px;
+  background: linear-gradient(var(--accent), color-mix(in oklch, var(--accent) 60%, #000));
+}
+
+.turret::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 26px;
+  height: 16px;
+  border-radius: 13px 13px 4px 4px;
+  background: color-mix(in oklch, var(--text) 80%, var(--surface-1));
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+/* Combo glow: warm at x3, a breathing ring at x5. */
+.rain-field.hot {
+  box-shadow:
+    var(--shadow),
+    inset 0 0 0 2px color-mix(in oklch, #ff9f0a 60%, transparent),
+    inset 0 0 40px color-mix(in oklch, #ff9f0a 25%, transparent);
+}
+
+.rain-field.blazing {
+  animation: blaze 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes blaze {
+  to {
+    box-shadow:
+      var(--shadow),
+      inset 0 0 0 3px #ff6b00,
+      inset 0 0 70px color-mix(in oklch, #ff453a 35%, transparent);
+  }
+}
+
+.rain-field.boss-alert {
+  box-shadow:
+    var(--shadow),
+    inset 0 0 0 2px color-mix(in oklch, var(--wrong) 70%, transparent),
+    inset 0 -40px 60px -20px color-mix(in oklch, var(--wrong) 30%, transparent);
+}
+
+.boss-banner,
+.countdown {
+  position: absolute;
+  left: 50%;
+  z-index: 3;
+  translate: -50% -50%;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  pointer-events: none;
+}
+
+.boss-banner {
+  top: 30%;
+  font-size: 2rem;
+  color: var(--wrong);
+  animation: banner 1.6s ease-out forwards;
+}
+
+.countdown {
+  top: 45%;
+  font-size: 5rem;
+  color: var(--accent);
+  animation: count-pop 650ms cubic-bezier(0.2, 0.9, 0.3, 1.2) forwards;
+}
+
+@keyframes count-pop {
+  0% {
+    opacity: 0;
+    scale: 1.8;
+  }
+  30% {
+    opacity: 1;
+    scale: 1;
+  }
+  100% {
+    opacity: 0;
+    scale: 0.85;
+  }
+}
+
+/* A lost heart pops and falls away instead of just greying out. */
+.lives svg:not(.on) {
+  animation: heart-break 420ms ease-out;
+}
+
+@keyframes heart-break {
+  0% {
+    fill: var(--wrong);
+    transform: scale(1.4);
+  }
+  100% {
+    transform: scale(0.8);
+  }
+}
+
+.back-key {
+  margin-left: 0.35rem;
+  font-size: 0.6875rem;
+  opacity: 0.7;
+}
+
+.hunt-field .fx,
+.chain-field .fx {
+  z-index: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rain-field .drop,
+  .rain-field.blazing,
+  .countdown,
+  .boss-banner,
+  .lives svg:not(.on) {
+    animation-name: fade;
+  }
+  .turret {
+    transition: none;
+  }
+}
+
 /* ---------- Help sheet ---------- */
 
 .topbar-right {
