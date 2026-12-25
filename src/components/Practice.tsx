@@ -32,6 +32,7 @@ interface Props {
   pace?: number
   // Called from the result screen when a lesson was passed.
   onNext?: () => void
+  onHelp?: () => void
 }
 
 interface Run {
@@ -93,6 +94,7 @@ export function Practice({
   lesson,
   pace = 30,
   onNext,
+  onHelp,
 }: Props) {
   const variant = useRef(0)
   const [run, setRun] = useState(() => makeRun(settings, keyStats, bigramStats, trigramStats, lesson))
@@ -235,11 +237,16 @@ export function Practice({
           )}
           <p className={'hint' + (shiftWarn ? ' warn' : '')} aria-live="polite">
             {shiftWarn ? (
-              <>Right key, wrong Shift. Hold Shift with the pinky of the other hand.</>
+              <>Right key, wrong Shift (purple). Hold Shift with the pinky of the other hand.</>
             ) : (
               <>
                 {session.startTime === null ? 'Start typing to begin. ' : ''}
                 <kbd>Tab</kbd> / <kbd>Esc</kbd> new text
+                {onHelp && (
+                  <button className="link" onClick={onHelp}>
+                    What the colours mean
+                  </button>
+                )}
               </>
             )}
           </p>

@@ -245,10 +245,13 @@ export function WordRain({ best, onScore, defaultLang }: Props) {
         <span>
           <b>{cleared}</b> words
         </span>
-        <span className="lives" aria-label={`${lives} lives left`}>
+        <span className="lives" aria-label={`${lives} of ${LIVES} lives left`}>
           {Array.from({ length: LIVES }, (_, i) => (
-            <i key={i} className={i < lives ? 'on' : ''} />
+            <svg key={i} viewBox="0 0 16 14" className={i < lives ? 'on' : ''} aria-hidden>
+              <path d="M8 13.2C3.2 9.6.8 7.1.8 4.5A3.7 3.7 0 0 1 8 2.9a3.7 3.7 0 0 1 7.2 1.6c0 2.6-2.4 5.1-7.2 8.7z" />
+            </svg>
           ))}
+          <span className="lives-label">lives</span>
         </span>
         <span className="muted">best {Math.max(best, phase === 'over' ? score : 0)}</span>
       </div>
@@ -293,7 +296,9 @@ export function WordRain({ best, onScore, defaultLang }: Props) {
             ) : (
               <>
                 <span className="group-label">Ready</span>
-                <span className="muted">Three lives. Backspace fixes, Esc lets go of a word.</span>
+                <span className="muted">
+                  Three lives: a word that lands costs one. Backspace fixes, Esc lets go of a word.
+                </span>
               </>
             )}
             <button className="btn primary" onClick={reset}>
